@@ -12,6 +12,7 @@ import html
 import json
 import os
 import sys
+from datetime import datetime, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -146,6 +147,7 @@ def dashboard_html(issues):
     cards = "".join(
         f"<div class='card'><div class='num'>{n}</div><div>{esc(k.replace('_',' '))} issues</div></div>"
         for k, n in sorted(counts.items()))
+    updated = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>E6510 coreboot port — dashboard</title>
@@ -167,6 +169,7 @@ th {{ background: #171e26; }} .note {{ color: #9fb0c0; font-size: .85rem; }}
 code {{ color: #7dd3fc; }} .sub {{ color: #9fb0c0; }}
 </style></head><body>
 <h1>Dell Latitude E6510 → coreboot <span class="sub">— project dashboard (generated)</span></h1>
+<p class="sub">Date updated: {updated}</p>
 <p class="sub">Repo: github.com/pandruszkow-vibe/e6510 · Pages: pandruszkow-vibe.github.io/e6510 · Regenerate: <code>make dashboard</code> · Todos: <code>make todos</code> · Build: <code>make bios</code></p>
 <div class="cards">{cards}</div>
 <h2>Board support matrix</h2>
