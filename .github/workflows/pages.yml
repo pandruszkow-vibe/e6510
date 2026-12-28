@@ -25,11 +25,9 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      # TEST: checkout@v7 (latest, Node 24) — does it handle this repo's
-      # SHA-256 object format fetch-by-SHA? v4/v5 failed with
-      # "couldn't find remote ref <sha256>". If this run fails the same
-      # way, revert to `git clone --depth 1 --branch main ... .` (the
-      # manual-clone variant in git history at 53a7ee2).
+      # checkout@v7 (Node 24) handles this repo's SHA-256 object format;
+      # v4/v5 failed fetch-by-SHA ("couldn't find remote ref <sha256>").
+      # Fallback if needed: git clone --depth 1 --branch main <url> .
       - uses: actions/checkout@v7
 
       - name: Publish dashboard to gh-pages
