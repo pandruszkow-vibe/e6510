@@ -48,6 +48,29 @@ MIRROR_STATUS = {
     "schematics": "S3 archive/schematics/ ✓ (incl. telegram/ alternates)",
     "manuals": "S3 archive/manuals/ ✓",
 }
+def _dir_stats(rel):
+    """(count, bytes) for a local tree, scandir-recursive."""
+    base = os.path.join(ROOT, rel)
+    count = size = 0
+    stack = [base]
+    while stack:
+        try:
+            it = os.scandir(stack.pop())
+        except OSError:
+            continue
+        with it:
+            for entry in it:
+                if entry.is_dir() and not entry.is_symlink():
+                    stack.append(entry.path)
+                elif entry.is_file():
+                    count += 1
+                    try:
+                        size += entry.stat().st_size
+                    except OSError:
+                        pass
+    return count, size
+
+
 # S3-only holdings (not staged locally): (path, files, size, mirror note)
 S3_ONLY_ROWS = [
     ("annex-e6510/ (S3 only)", "—", "—",
@@ -219,6 +242,17 @@ def dashboard_html(issues):
     arch_rows += "\n" + "\n".join(
         f"<tr><td>{esc(p)}</td><td>{c}</td><td>{s}</td><td class='note'>{esc(n)}</td></tr>"
         for p, c, s, n in S3_ONLY_ROWS)
+    _dc, _ds = _dir_stats("derived")
+    _tc = _dir_stats("testimg/images")[0] + sum(
+        1 for f in os.listdir(os.path.join(ROOT, "testimg/flash-roms")) if f.endswith(".rom"))
+    _ts = _dir_stats("testimg/images")[1] + sum(
+        os.path.getsize(os.path.join(ROOT, "testimg/flash-roms", f))
+        for f in os.listdir(os.path.join(ROOT, "testimg/flash-roms")) if f.endswith(".rom"))
+    arch_rows += (
+        f"\n<tr><td>derived/</td><td>{_dc}</td><td>{_ds/1e6:.1f} MB</td>"
+        f"<td class='note'>S3 derived/ ✓ (manifest docs/local-binaries-manifest.txt)</td></tr>"
+        f"\n<tr><td>testimg/images + flash-roms/*.rom</td><td>{_tc}</td><td>{_ts/1e6:.1f} MB</td>"
+        f"<td class='note'>S3 testimg/ ✓ (incl. stale pre-0004 ROMs — see e65-b37)</td></tr>")
     cards = "".join(
         f"<div class='card'><div class='num'>{n}</div><div>{esc(k.replace('_',' '))} issues</div></div>"
         for k, n in sorted(counts.items()))
