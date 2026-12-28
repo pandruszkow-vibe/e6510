@@ -252,7 +252,7 @@ def dashboard_html(issues):
         f"\n<tr><td>derived/</td><td>{_dc}</td><td>{_ds/1e6:.1f} MB</td>"
         f"<td class='note'>S3 derived/ ✓ (manifest docs/local-binaries-manifest.txt)</td></tr>"
         f"\n<tr><td>testimg/images + flash-roms/*.rom</td><td>{_tc}</td><td>{_ts/1e6:.1f} MB</td>"
-        f"<td class='note'>S3 testimg/ ✓ (stale pre-0004 coreboot ROMs/TSR ELFs nuked 2026-12-28 — rebuild under e65-b37)</td></tr>")
+        f"<td class='note'>S3 testimg/ ✓ (fresh 0004 builds 2026-12-28 incl. uniimage; pre-0004 nuked)</td></tr>")
     cards = "".join(
         f"<div class='card'><div class='num'>{n}</div><div>{esc(k.replace('_',' '))} issues</div></div>"
         for k, n in sorted(counts.items()))
