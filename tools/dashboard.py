@@ -102,7 +102,15 @@ FEATURE_NOTES = [
 
 _PILL_LABELS = {"ok": "OK", "pending": "Pending", "hardware": "Needs hardware",
                 "blocked": "Blocked", "unsupported": "Unsupported",
-                "open": "Open", "in_progress": "In progress", "closed": "Closed"}
+                "open": "Open", "in_progress": "In progress", "closed": "Closed",
+                "deferred": "Deferred"}
+
+# Beads whose remaining work fundamentally needs the physical machine
+# (powered unit, SPI dump/programmer, or measurements on it). Everything
+# else still open is dry-available. Hand-maintained — update as beads
+# complete or get re-scoped by dry sub-work.
+HARDWARE_BLOCKED = {"e65-4a3", "e65-z5l", "e65-4e1", "e65-cu8",
+                    "e65-91h", "e65-ch7", "e65-idv"}
 
 
 def pill(status):
@@ -161,19 +169,37 @@ def dashboard_html(issues):
     feat_rows = "\n".join(
         f"<tr><td>{esc(name)}</td><td>{pill(st)}</td><td class='note'>{esc(note)}</td></tr>"
         for name, st, note in FEATURE_NOTES)
-    issue_rows = "\n".join(
-        f"<tr><td>P{esc(str(i.get('priority')))}</td><td><code>{esc(i['id'])}</code></td>"
-        f"<td>{esc(i.get('title',''))}</td><td>{pill(i.get('status','?'))}</td>"
-        f"<td class='note'>{esc((i.get('notes') or i.get('close_reason') or '')[:220])}</td></tr>"
-        for i in sorted(issues, key=lambda x: (x.get("status") == "closed",
-                                                x.get("priority", 9), x["id"])))
+    updated = datetime.now(ZoneInfo("Europe/London")).isoformat(timespec="seconds")
+    today = updated[:10]
+
+    def status_label(i):
+        du = i.get("defer_until") or ""
+        if du and du[:10] > today:
+            return "deferred"
+        return i.get("status", "?")
+
+    def issue_row(i):
+        return (f"<tr><td>P{esc(str(i.get('priority')))}</td><td><code>{esc(i['id'])}</code></td>"
+                f"<td>{esc(i.get('title',''))}</td><td>{pill(status_label(i))}</td>"
+                f"<td class='note'>{esc((i.get('notes') or i.get('close_reason') or '')[:220])}</td></tr>")
+
+    def by_priority(group):
+        return sorted(group, key=lambda x: (x.get("priority", 9), x["id"]))
+
+    _open = [i for i in issues if i.get("status") != "closed"]
+    _closed = [i for i in issues if i.get("status") == "closed"]
+    dry_issues = by_priority([i for i in _open if i["id"] not in HARDWARE_BLOCKED])
+    phys_issues = by_priority([i for i in _open if i["id"] in HARDWARE_BLOCKED])
+    closed_issues = by_priority(_closed)
+    dry_rows = "\n".join(issue_row(i) for i in dry_issues) or "<tr><td colspan='5'>None</td></tr>"
+    phys_rows = "\n".join(issue_row(i) for i in phys_issues) or "<tr><td colspan='5'>None</td></tr>"
+    closed_rows = "\n".join(issue_row(i) for i in closed_issues) or "<tr><td colspan='5'>None</td></tr>"
     arch_rows = "\n".join(
         f"<tr><td>archive/{esc(sub)}/</td><td>{count}</td><td>{size/1e6:.1f} MB</td></tr>"
         for sub, count, size in archive_inventory())
     cards = "".join(
         f"<div class='card'><div class='num'>{n}</div><div>{esc(k.replace('_',' '))} issues</div></div>"
         for k, n in sorted(counts.items()))
-    updated = datetime.now(ZoneInfo("Europe/London")).isoformat(timespec="seconds")
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>E6510 coreboot port — dashboard</title>
@@ -189,6 +215,7 @@ th {{ background: #171e26; }} .note {{ color: #9fb0c0; font-size: .85rem; }}
 .pill.hardware {{ background: #075985; }} .pill.blocked {{ background: #7f1d1d; }}
 .pill.unsupported {{ background: #3f3f46; }} .pill.open {{ background: #713f12; }}
 .pill.in_progress {{ background: #075985; }} .pill.closed {{ background: #14532d; }}
+.pill.deferred {{ background: #4c1d95; }}
 .cards {{ display: flex; gap: 1rem; flex-wrap: wrap; }}
 .card {{ background: #171e26; border: 1px solid #26303c; border-radius: .5rem; padding: .8rem 1.2rem; }}
 .card .num {{ font-size: 1.6rem; font-weight: 700; }}
@@ -203,8 +230,12 @@ code {{ color: #7dd3fc; }} .sub {{ color: #9fb0c0; }}
 {board_rows}</table>
 <h2>Feature status</h2>
 <table><tr><th>Feature</th><th>Status</th><th>Notes</th></tr>{feat_rows}</table>
-<h2>Work items (beads)</h2>
-<table><tr><th>P</th><th>ID</th><th>Title</th><th>Status</th><th>Notes</th></tr>{issue_rows}</table>
+<h2>Work not blocked on physical hardware (dry-available) — {len(dry_issues)}</h2>
+<table><tr><th>P</th><th>ID</th><th>Title</th><th>Status</th><th>Notes</th></tr>{dry_rows}</table>
+<h2>Work blocked on physical hardware — {len(phys_issues)}</h2>
+<table><tr><th>P</th><th>ID</th><th>Title</th><th>Status</th><th>Notes</th></tr>{phys_rows}</table>
+<h2>Closed — {len(closed_issues)}</h2>
+<table><tr><th>P</th><th>ID</th><th>Title</th><th>Status</th><th>Notes</th></tr>{closed_rows}</table>
 <h2>Local archive inventory (gold, gitignored)</h2>
 <table><tr><th>Path</th><th>Files</th><th>Size</th></tr>{arch_rows}</table>
 </body></html>
