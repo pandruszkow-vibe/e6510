@@ -1,0 +1,96 @@
+name: Build coreboot ROMs
+
+# Builds both variants (e6410/e6510) x {NO_GFX_INIT, libgfxinit} on
+# GitHub's runners and uploads the ROMs as artifacts. The canonical
+# crossgcc (C+Ada) toolchain is cached between runs (keyed by the
+# pinned coreboot base); first run on a cold cache builds it (~20 min).
+# Local equivalent: `make toolchain patches bios build-gfx` (Makefile).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'coreboot-patches/**'
+      - 'Makefile'
+      - 'tools/**'
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-coreboot
+  cancel-in-progress: false
+
+env:
+  CB_SHA: 3c74bc4d2a1cadf9a26d07eede511b8f4fdee0a0
+  CB_DIR: build/coreboot
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install host dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq flex bison gnat
+
+      - name: Clone pinned coreboot
+        run: |
+          mkdir -p build
+          git clone --depth 1 --filter=blob:none https://github.com/coreboot/coreboot.git "$CB_DIR"
+          git -C "$CB_DIR" fetch --depth 1 origin "$CB_SHA"
+          git -C "$CB_DIR" checkout -q FETCH_HEAD
+
+      - name: Restore cached crossgcc toolchain
+        id: xgcc-cache
+        uses: actions/cache@v5
+        with:
+          path: ${{ env.CB_DIR }}/util/crossgcc/xgcc
+          key: crossgcc-${{ env.CB_SHA }}-gcc15.2.0-c-ada-v1
+
+      - name: Build crossgcc (C+Ada) + pinned IASL on cache miss
+        if: steps.xgcc-cache.outputs.cache-hit != 'true'
+        env:
+          CB: ${{ github.workspace }}/build/coreboot
+          BUILD: ${{ github.workspace }}/build
+        run: make toolchain
+
+      - name: Apply board patches
+        run: |
+          for p in coreboot-patches/000*.patch; do
+            echo "apply $p"
+            git -C "$CB_DIR" apply "$GITHUB_WORKSPACE/$p"
+          done
+
+      - name: Build ROMs (2 variants x 2 gfx modes)
+        env:
+          CB: ${{ github.workspace }}/build/coreboot
+        run: |
+          mkdir -p artifacts
+          for v in e6510 e6410; do
+            for gfx in nogfx gfx; do
+              echo "=== $v $gfx ==="
+              cp "testimg/flash-roms/config-$v" "$CB/.config"
+              # CI has no Dell VBIOS staged; compile-verify without the option ROM.
+              sed -i 's|^CONFIG_VGA_BIOS=y|# CONFIG_VGA_BIOS is not set|' "$CB/.config"
+              if [ "$gfx" = gfx ]; then
+                sed -i 's|# CONFIG_MAINBOARD_USE_LIBGFXINIT is not set|CONFIG_MAINBOARD_USE_LIBGFXINIT=y|; s|CONFIG_NO_GFX_INIT=y|# CONFIG_NO_GFX_INIT is not set|' "$CB/.config"
+              fi
+              make -C "$CB" olddefconfig
+              make -C "$CB" -j"$(nproc)"
+              cp "$CB/build/coreboot.rom" "artifacts/flash-$v-$gfx.rom"
+            done
+          done
+          ls -lh artifacts/
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: coreboot-roms-${{ github.sha }}
+          path: artifacts/*.rom
+          retention-days: 14
+          if-no-files-found: error
