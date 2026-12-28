@@ -16,7 +16,7 @@ archive/     GOLD originals, local-only (like the old bios/ rule — not in the 
 derived/     Derivation/decompilation outputs (regenerable, local-only):
   extracted/   32 dirs, e6510{e6410}{a01,a03–a07,a09–a17,p02}/ — PFS entries from archive/bios/; *.vbt carved only for a10 dirs so far (vbt.py carves any VBIOS on demand)
   ec-listing/  ec-e6510a10.s — ARC disassembly listing of the E6510 A10 EC firmware
-docs/        Derived documentation: EC-FINDINGS.md, ME-PLAN.md, FAN-GOVERNOR.md, VBT-FINDINGS.md, BIOS-FINDINGS.md, UPSTREAM-STATUS.md, RELEASES.md (+ RELEASES.txt)
+docs/        Derived documentation: EC-FINDINGS.md, ME-PLAN.md, FAN-GOVERNOR.md, VBT-FINDINGS.md, BIOS-FINDINGS.md, UPSTREAM-STATUS.md, DRY-VS-HARDWARE.md, RELEASES.md (+ RELEASES.txt)
 log/         Work logs: NOTES.md (session log, newest at bottom) + coreboot build logs
 adr/         Decision records index (INDEX.md); evidence lives in docs/
 tools/       Self-written extractors (no third-party code):
@@ -83,6 +83,7 @@ Blocked on hardware (beads e65-*):
 - `docs/VBT-FINDINGS.md` — panel interface evidence (eDP verdict).
 - `docs/BIOS-FINDINGS.md` — Dell BIOS package/PFS/ME/VBIOS inventory and conclusions.
 - `docs/UPSTREAM-STATUS.md` — upstream/Gerrit snapshot (2026-12-14) + hard constraints.
+- `docs/DRY-VS-HARDWARE.md` — what still needs hardware vs what static blob/schematic analysis can settle.
 - `docs/RELEASES.md` — per-release BIOS/EC/ME/VBIOS table.
 - `adr/INDEX.md` — decision records (what was decided and why).
 - `log/NOTES.md` — session log. `testimg/README.md` — test image usage/safety.
