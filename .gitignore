@@ -4,6 +4,7 @@ archive/schematics/
 archive/manuals/
 derived/extracted/
 derived/ec-listing/
+derived/me-modules/
 testimg/images/
 testimg/flash-roms/*.rom
 
