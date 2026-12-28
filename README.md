@@ -31,6 +31,7 @@ tools/       Self-written extractors (no third-party code):
   scan.py      early signature/zlib scanner (superseded by dellexe.py)
 coreboot-patches/  format-patch series vs coreboot main (see BASE.txt): 76205 + 90587 + build fix/E6510 variant (+0004 pending build verification); build logs in log/
 testimg/     Bootable USB test images (dump/thermal/tsr/flashtools) + flash-roms/ coreboot ROMs — see testimg/README.md. QEMU-validated only; nothing yet run on hardware (e65-4a3).
+Makefile     Top-level build driver: toolchain/patches/config/build in the scratch coreboot tree ($(CB), default ~/e6510-build/coreboot) — `make help`
 .beads/      Issue tracker (bd, prefix e65); open work: bd ready
 ```
 
