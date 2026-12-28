@@ -1,1 +1,2 @@
 base: 7d7dde85f0 (2026-12-14) coreboot main
+verified: applies cleanly + builds (E6510, NO_GFX_INIT+SeaBIOS) on 3c74bc4d (2026-12-28); libgfxinit build pending Ada crossgcc rebuild

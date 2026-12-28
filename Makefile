@@ -20,7 +20,7 @@ JOBS    ?= $(shell nproc)
 VARIANT ?= e6510
 PATCHES := $(sort $(wildcard coreboot-patches/000*.patch))
 
-.PHONY: all toolchain clone patches vbios config build build-gfx clean help bios todos dashboard
+.PHONY: all toolchain clone patches vbios config build build-gfx clean help bios todos dashboard pages
 
 all: build
 
@@ -92,3 +92,8 @@ dashboard:
 
 todos:
 	@python3 tools/dashboard.py --todos
+
+# Publish dashboard to gh-pages branch (Pages source: branch gh-pages, path /;
+# enabling Pages itself needs a token with admin on this repo — see log/NOTES.md)
+pages:
+	./tools/publish-pages.sh

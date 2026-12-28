@@ -1,0 +1,95 @@
+From b2bf06ef2507975134a5620f14628c594b80ed60 Mon Sep 17 00:00:00 2001
+From: Piotr Andruszkow <github@andruszkow.com>
+Date: Mon, 28 Dec 2026 12:53:49 +0000
+Subject: [PATCH] mb/dell/ironlake_latitude: EC-owned DRAM reset gate; add
+ mainboard smihandler
+
+The DRAM reset gate net (DDR_HVREF_RST_GATE) is driven by the MEC5045 EC (GPIO102, U36.A34 on LA-5573P), not by a PCH GPIO. Make the ibexpeak and bd82x6x southbridge_gate_memory_reset() handlers weak and provide a no-op board override so S3 entry does not drive the PCH GPIO named by DRAM_RESET_GATE_GPIO (OC6#/GPIO10, a connected USB_OC6# input) as an output. Drop the board Kconfig default 10 copied from lenovo/t410.
+
+Also add mainboard_smi_apmc() calling mec5035_acpi_enable() on APM_CNT_ACPI_ENABLE, mirroring dell/snb_ivb_latitude (the port had no smihandler.c, so the 0x3A ACPI-enable EC command was never sent).
+---
+ src/mainboard/dell/ironlake_latitude/Kconfig  |  4 ---
+ .../dell/ironlake_latitude/smihandler.c       | 30 +++++++++++++++++++
+ src/southbridge/intel/bd82x6x/smihandler.c    |  2 +-
+ src/southbridge/intel/ibexpeak/smihandler.c   |  2 +-
+ 4 files changed, 32 insertions(+), 6 deletions(-)
+ create mode 100644 src/mainboard/dell/ironlake_latitude/smihandler.c
+
+diff --git a/src/mainboard/dell/ironlake_latitude/Kconfig b/src/mainboard/dell/ironlake_latitude/Kconfig
+index a1097ce6..fc31b01b 100644
+--- a/src/mainboard/dell/ironlake_latitude/Kconfig
++++ b/src/mainboard/dell/ironlake_latitude/Kconfig
+@@ -49,8 +49,4 @@ config MAX_CPUS
+ 	int
+ 	default 8
+ 
+-config DRAM_RESET_GATE_GPIO
+-	int
+-	default 10
+-
+ endif
+diff --git a/src/mainboard/dell/ironlake_latitude/smihandler.c b/src/mainboard/dell/ironlake_latitude/smihandler.c
+new file mode 100644
+index 00000000..932f2cf2
+--- /dev/null
++++ b/src/mainboard/dell/ironlake_latitude/smihandler.c
+@@ -0,0 +1,30 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++
++#include <cpu/x86/smm.h>
++#include <ec/dell/mec5035/mec5035.h>
++#include <southbridge/intel/common/pmutil.h>
++#include <stdint.h>
++
++/*
++ * The DRAM reset gate (DDR_HVREF_RST_GATE) is driven by the EC
++ * (MEC5045 GPIO102, U36.A34 on LA-5573P), not by a PCH GPIO, and is
++ * sequenced by the EC across S-state transitions. Override the
++ * bd82x6x (weak) handler with a no-op so the PCH GPIO named by
++ * DRAM_RESET_GATE_GPIO (default 60, OC6#/GPIO10 on this board) is
++ * not driven as an output in S3.
++ */
++void southbridge_gate_memory_reset(void)
++{
++}
++
++int mainboard_smi_apmc(u8 data)
++{
++	switch (data) {
++	case APM_CNT_ACPI_ENABLE:
++		mec5035_acpi_enable();
++		break;
++	default:
++		break;
++	}
++	return 0;
++}
+diff --git a/src/southbridge/intel/bd82x6x/smihandler.c b/src/southbridge/intel/bd82x6x/smihandler.c
+index 729c0d98..7a516b01 100644
+--- a/src/southbridge/intel/bd82x6x/smihandler.c
++++ b/src/southbridge/intel/bd82x6x/smihandler.c
+@@ -25,7 +25,7 @@
+  * Intel reference designs all use GPIO 60 but it is
+  * not a requirement and boards could use a different pin.
+  */
+-void southbridge_gate_memory_reset(void)
++__weak void southbridge_gate_memory_reset(void)
+ {
+ 
+ 	gpio_output(CONFIG_DRAM_RESET_GATE_GPIO, 0);
+diff --git a/src/southbridge/intel/ibexpeak/smihandler.c b/src/southbridge/intel/ibexpeak/smihandler.c
+index f21c809f..5852fff9 100644
+--- a/src/southbridge/intel/ibexpeak/smihandler.c
++++ b/src/southbridge/intel/ibexpeak/smihandler.c
+@@ -25,7 +25,7 @@
+  * Intel reference designs all use GPIO 60 but it is
+  * not a requirement and boards could use a different pin.
+  */
+-void southbridge_gate_memory_reset(void)
++__weak void southbridge_gate_memory_reset(void)
+ {
+ 
+ 	gpio_output(CONFIG_DRAM_RESET_GATE_GPIO, 0);
+-- 
+2.51.0
+
