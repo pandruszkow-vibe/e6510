@@ -7,8 +7,17 @@ Latitude E6510 (and siblings E6410/E4310). Owner: Piotr Andruszków.
 ## Directory layout
 
 ```
-bios/        (not in the public repo — Dell's copyrighted binaries) Dell BIOS update executables; hashes in bios/SHA256SUMS (+ top-level bios-SHA256SUMS)
-             E6510 + E6410: A01, A03–A07, A09–A17 and P02 (A08 not found anywhere). Early revs via downloads.dell.com/bios/, A11–A17 via dl.dell.com FOLDER… URLs recovered through Wayback CDX. Table: analysis/RELEASES.md.
+archive/     GOLD originals, local-only (like the old bios/ rule — not in the public repo):
+  bios/        Dell BIOS update executables; hashes in archive/bios/SHA256SUMS (+ top-level bios-SHA256SUMS).
+               E6510 + E6410: A01, A03–A07, A09–A17 and P02 (A08 not found anywhere, re-checked 2026-12-28).
+               Early revs via downloads.dell.com/bios/, A11–A17 via dl.dell.com FOLDER… URLs recovered through Wayback CDX. Table: docs/RELEASES.md.
+  schematics/  Board schematics (PDF): Dell E6510 LA-5573P (DIS/ASICS single board), Dell E6410 LA-5471P (UMA) + LA-5472P (discrete)
+derived/     Derivation/decompilation outputs (regenerable, local-only):
+  extracted/   32 dirs, e6510{e6410}{a01,a03–a07,a09–a17,p02}/ — PFS entries from archive/bios/; *.vbt carved only for a10 dirs so far (vbt.py carves any VBIOS on demand)
+  ec-listing/  ec-e6510a10.s — ARC disassembly listing of the E6510 A10 EC firmware
+docs/        Derived documentation: EC-FINDINGS.md, ME-PLAN.md, VBT-FINDINGS.md, RELEASES.md (+ RELEASES.txt)
+log/         Work logs: NOTES.md (session log, newest at bottom) + coreboot build logs
+adr/         Decision records index (INDEX.md); evidence lives in docs/
 tools/       Self-written extractors (no third-party code):
   dellexe.py   find the zlib stream holding the PFS payload inside a 2010-11 Dell BIOS .exe
   pfs1.py      Dell PFS v1 walker → writes each entry as NN_<guid8>_<vertype><ver>.data/.meta
@@ -19,15 +28,12 @@ tools/       Self-written extractors (no third-party code):
   me6.py       list ME gen2 $MN2 manifests and $MME module names
   fpt.py       ME $FPT partition table parser
   scan.py      early signature/zlib scanner (superseded by dellexe.py)
-coreboot-patches/  format-patch series vs coreboot main (see BASE.txt): 76205 + 90587 + build fix/E6510 variant
-extracted/   (not in the public repo — regenerate with tools/) 32 dirs, e6510{e6410}{a01,a03–a07,a09–a17,p02}/ — PFS entries; *.vbt carved only for a10 dirs so far (vbt.py carves any VBIOS on demand)
+coreboot-patches/  format-patch series vs coreboot main (see BASE.txt): 76205 + 90587 + build fix/E6510 variant; build logs in log/
 testimg/     Bootable USB test images (dump/thermal/tsr/flashtools) + flash-roms/ coreboot ROMs — see testimg/README.md. QEMU-validated only; nothing yet run on hardware (e65-4a3).
-analysis/    EC-FINDINGS.md, ME-PLAN.md, VBT-FINDINGS.md, RELEASES.md, ec-e6510a10.s
-schematics/  Local archive only (like bios/): E6510 LA-5573P + E6410 LA-5471P board schematics (PDF)
-NOTES.md     Running session log (newest at bottom); open work tracked in .beads (bd, prefix e65)
+.beads/      Issue tracker (bd, prefix e65); open work: bd ready
 ```
 
-Usage: `python3 -I tools/dellexe.py bios/E6510A10.exe x.pfs && python3 -I tools/pfs1.py x.pfs outdir`
+Usage: `python3 -I tools/dellexe.py archive/bios/E6510A10.exe x.pfs && python3 -I tools/pfs1.py x.pfs derived/extracted/e6510a10`
 
 ## Upstream coreboot status (checked 2026-12-14 against coreboot HEAD 54f66cdaf5 and Gerrit REST API)
 
@@ -65,7 +71,7 @@ PFS v1 layout of E6510 A10 (identical structure for E6410 A10 and E6510 A05):
 Key conclusions:
 1. **QST (Quiet System Technology) lives in ME 6.2.** me_cleaner (gen2) keeps only ROMP+BUP → QST/thermal reporting gone. Strong candidate explanation for the X201 fan failure. Unproven for Dell: depends whether the MEC5045 reads CPU temp itself (PECI) or via PCH/ME thermal reporting over SMLink.
 2. **E6410 and E6510 share** identical ME, Ignition images, RAID, DeviceVM; EC firmware differs in hash but same codebase/IDs. One port tree (`ironlake_latitude` with variants) is the right structure.
-3. VBIOS build notes: Margaux = E6510, Rothschild/Fonseca = E6410. Notes say **"port A for eDP"** (CPU eDP, not LVDS) and there is a **"SwGfx Margaux"** (switchable graphics) variant — contradicts "non-switchable" marketing. Panel interface RESOLVED 2026-12-28 (e65-nqb): eDP, 2-lane — Dell VBIOS build strings ("port A for eDP" in all entry-05 ROMs), full VBT sweep, and the LA-5573P/LA-5471P schematics (retained in `schematics/`) all agree; stock VBT child type INT_LFP/dvo4 is non-discriminating on BDB152–163. Keep WIP `PANEL_PORT_DP_A` + libgfxinit `eDP` pending `inteltool -g` PP_CONTROL confirmation from the dump image (e65-4a3). See analysis/VBT-FINDINGS.md. libgfxinit Ironlake eDP is less exercised than LVDS.
+3. VBIOS build notes: Margaux = E6510, Rothschild/Fonseca = E6410. Notes say **"port A for eDP"** (CPU eDP, not LVDS) and there is a **"SwGfx Margaux"** (switchable graphics) variant — contradicts "non-switchable" marketing. Panel interface RESOLVED 2026-12-28 (e65-nqb): eDP, 2-lane — Dell VBIOS build strings ("port A for eDP" in all entry-05 ROMs), full VBT sweep, and the LA-5573P/LA-5471P schematics (retained in `archive/schematics/`) all agree; stock VBT child type INT_LFP/dvo4 is non-discriminating on BDB152–163. Keep WIP `PANEL_PORT_DP_A` + libgfxinit `eDP` pending `inteltool -g` PP_CONTROL confirmation from the dump image (e65-4a3). See docs/VBT-FINDINGS.md. libgfxinit Ironlake eDP is less exercised than LVDS.
 4. NVIDIA VBIOS is obtainable from Dell's image → NVS boards can run it as an option ROM (non-libre).
 5. Flash size / region layout still unknown — needs a real SPI dump.
 
@@ -76,14 +82,14 @@ Key conclusions:
 
 ## Next steps (ordered)
 
-1. ~~**ARC disassembly of the EC firmware**~~ DONE 2026-12-14 → see `analysis/EC-FINDINGS.md`: EC reads CPU/PCH temps + CPU energy from PCH SMLink1 thermal reporting (0x9A, cmd 0x40) — ME-dependent; no PECI/PWM/TACH use. Remaining: fan output path (BC-Link companion), failure behaviour, cpu_ok/DRAM reset GPIO. Original text: (`extracted/e6510a10/01_*.data`). Ubuntu binutils-multiarch and capstone 5 lack ARC. Build GNU binutils with `--target=arc-elf32` (ARCompact / ARC600-family likely; confirm). Questions to answer: does the EC talk PECI directly? does it poll PCH thermal reporting / SMLink for CPU temp? fan control loop & any host-override / host-temperature EC command? the "CPU OK" handshake semantics (cf. `mec5035_cpu_ok`). Also find what drives DRAM reset gate.
-2. **ME QST/thermal test plan**: DONE (dry) → `analysis/ME-PLAN.md` (5 configs ranked; EC failure behaviour in EC-FINDINGS.md e65-fbi). Hardware matrix = bead e65-z5l, blocked on a unit + SPI programmer.
+1. ~~**ARC disassembly of the EC firmware**~~ DONE 2026-12-14 → see `docs/EC-FINDINGS.md`: EC reads CPU/PCH temps + CPU energy from PCH SMLink1 thermal reporting (0x9A, cmd 0x40) — ME-dependent; no PECI/PWM/TACH use. Remaining: fan output path (BC-Link companion), failure behaviour, cpu_ok/DRAM reset GPIO. Original text: (`derived/extracted/e6510a10/01_*.data`). Ubuntu binutils-multiarch and capstone 5 lack ARC. Build GNU binutils with `--target=arc-elf32` (ARCompact / ARC600-family likely; confirm). Questions to answer: does the EC talk PECI directly? does it poll PCH thermal reporting / SMLink for CPU temp? fan control loop & any host-override / host-temperature EC command? the "CPU OK" handshake semantics (cf. `mec5035_cpu_ok`). Also find what drives DRAM reset gate.
+2. **ME QST/thermal test plan**: DONE (dry) → `docs/ME-PLAN.md` (5 configs ranked; EC failure behaviour in EC-FINDINGS.md e65-fbi). Hardware matrix = bead e65-z5l, blocked on a unit + SPI programmer.
 3. **Board port**: DONE (dry, build-tested) — patches 0001–0003 in `coreboot-patches/` vs base 7d7dde85f0: 76205+90587 cherry-picked, build fixed, restructured as `dell/ironlake_latitude` variants e6410/e6510 (both build NO_GFX_INIT, no payload). Still needs from real hardware under Dell BIOS: autoport logs (inteltool, ectool, superiotool, lspci -nnvvvxxxx, SPD, codec dumps), SPI dump (descriptor, ME region, GbE, flash size) — beads e65-4e1/e65-91h; testimg dump image collects most of it (e65-4a3).
 4. **Bring-up rig** (highest leverage): SPI clip + programmer on a Pi, power-button GPIO, EHCI debug capture → agent-driven flash/boot/log loop.
 5. Verify dell-flash-unlock on E6510.
-6. Locate A11–A17 packages: DONE except A08 (not found anywhere) — via Wayback CDX FOLDER URLs; diffed in `analysis/RELEASES.md` (EC frozen from A10, ME advances to 6.2.61.3535 at A17).
+6. Locate A11–A17 packages: DONE except A08 (not found anywhere) — via Wayback CDX FOLDER URLs; diffed in `docs/RELEASES.md` (EC frozen from A10, ME advances to 6.2.61.3535 at A17).
 
 ## Provenance
 
-All files fetched 2026-12-14 from downloads.dell.com/bios/. Hashes in bios/SHA256SUMS.
+All files fetched 2026-12-14 from downloads.dell.com/bios/. Hashes in archive/bios/SHA256SUMS.
 coreboot tree was a blob-less sparse clone of github.com/coreboot/coreboot (not included — re-clone).

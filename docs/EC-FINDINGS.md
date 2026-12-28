@@ -1,6 +1,6 @@
 # E6510 EC firmware (MEC50xx) — static analysis, 2026-12-14
 
-Image: `extracted/e6510a10/01_48f33d3e_AN10.10.0.0.data` (224 KiB). Full listing: `ec-e6510a10.s`.
+Image: `derived/extracted/e6510a10/01_48f33d3e_AN10.10.0.0.data` (224 KiB). Full listing: `derived/ec-listing/ec-e6510a10.s`.
 Reproduce: `tools/ec2elf.py` + arc-elf32 binutils 2.43 (build recipe in the tool's docstring).
 
 ## CPU / layout

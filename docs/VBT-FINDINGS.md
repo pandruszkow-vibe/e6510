@@ -1,4 +1,4 @@
-# VBT / panel findings (2026-12-14) — `tools/vbt.py`, carved `extracted/*/*.vbt`
+# VBT / panel findings (2026-12-14) — `tools/vbt.py`, carved `derived/extracted/*/*.vbt`
 
 All Intel VBIOS entries (05/06/07; E6410 entry 07 is the RAID OROM, no VBT) carry `$VBT IRONLAKE-MOBILE`,
 BDB 152/155/161.
@@ -33,7 +33,7 @@ BDB 152/155/161.
 ## UPDATE 2026-12-28 (e65-nqb) — full sweep of all 32 extracted releases
 
 Method: `tools/vbt.py` over every Intel VBIOS entry (05/06/07) in all
-`extracted/*` dirs (80 ROMs), build-string (`strings`) sweep of the same ROMs,
+`derived/extracted/*` dirs (80 ROMs), build-string (`strings`) sweep of the same ROMs,
 byte-compare of the two `data.vbt` blobs inside `coreboot-patches/0001` (WIP
 76205) and `0003` (E6510 variant) against carved Dell VBTs. `tools/vbt.py`
 enum labels were also corrected against Linux `intel_vbt_defs.h`
@@ -87,4 +87,4 @@ entry 05's "port A for eDP" string. Definitive check = `inteltool -g`
 PP_CONTROL panel-port-select + panel EDID from the testimg dump (e65-4a3).
 The E6410 UMA schematic (LA-5471P) likewise routes the LCD over
 `EDP_LANE_P/N0-1`, consistent with the WIP author's eDP reading of his
-E6410 logs. Both PDFs are retained locally in `schematics/` (see NOTES.md).
+E6410 logs. Both PDFs are retained locally in `archive/schematics/` (see log/NOTES.md).
