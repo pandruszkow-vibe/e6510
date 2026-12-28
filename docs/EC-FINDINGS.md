@@ -141,6 +141,27 @@ Plan for full (or QST/thermal-whitelisted) ME. Not yet verified on hardware.
   — contains 30000 (0x7530) at +14 (likely an RPM entry); exact stride/indexing to
   decode from the sub3 handler next round. Descriptor ROM table that populates
   0x800830 pointers still to find (init writers near 0x8C14/0x8C3A are candidates).
+## e65-9ij — dell-flash-unlock static audit (2026-12-28): predicted SUPPORTED on E6510
+
+Libreboot's `dell_flash_unlock.c` (in `testimg/build-src/dell-flash-unlock-src/`):
+- Mailbox via **0x910/0x911** — matches this EC's LDN0 mailbox exactly.
+- `ec_set_fdo()`: writes value **2** to EC reg index **0x12**, then sends cmd **0xB8**.
+  (Source comment: 0 = query FDO status, 2 = enable for next boot, 3 = disable.)
+- `wait_ec()` polls index 0 until the command register clears.
+
+EC side (A10/A17 firmware, byte-identical EC): dispatcher jump table @0x8F70 entry for
+0xB8 → handler **@0xA20A** (neighbours 0xB6/0xB7/0xB9/0xBA → no-op @0xA38C). Handler:
+- arg = `[r15,-230]` = mailbox FF_0112 (host index 0x12 = EC reg +0x10 ✓)
+- arg 0 → reply bit0 = bit6 of flag byte `[0x7FFFFC+5]` (0x800001)
+- arg 2 → **set** bit6 of 0x800001 (FDO enable)
+- arg 3 → **clear** bit6 (FDO disable)
+
+Semantics match the tool exactly, including the query reply. The tool's other steps
+(LPC GENDEC forwarding for 0x910, BIOS_CNTL write-enable) are PCH-generic Ibex Peak.
+**Verdict: dell-flash-unlock will work on E6510/E6410 (high confidence, static).**
+Residual: the actual unlock→power-cycle→flash sequence on hardware (testimg FLASHTOOLS
+`unlock` entry, procedure in testimg/README.md). Note the FDO flag is the same byte
+0x800001 bit6 touched by the CPU_OK pending logic @0xD9EC.
 
 ## e65-idv — CPU_OK handshake / GPIO names
 - Flag byte `0x800002` (0x7FFFFC+6) bit 3 = **"CPU_OK pending"**. Set @0xD9F4 during power-on sequencing
