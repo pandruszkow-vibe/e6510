@@ -104,13 +104,39 @@ Plan for full (or QST/thermal-whitelisted) ME. Not yet verified on hardware.
   **4 = EC auto fan OFF** (gp-225=1; auto loop @0x1E4F8 early-exits), 5–7 other, 0xFF query.
   → Host can fully own the fan: 0xFA/4 then 0x2E/1 level 131 + RPM.
 
+## e65-esu round 1 (2026-12-28) — 0xFA persistence solved; sequencing mechanism
+
+- **Persistence of auto-fan-off: SOLVED (static).** The disable flag `[gp,-225]`
+  (gp=0x800100 → 0x80001F) has exactly two writers in the whole listing: cmd 0xFA
+  sub3 @0x134D6 (clear + immediately calls per-tick task 0x1E6E4) and sub4 @0x134E2
+  (set). No absolute-address (0x80001F) writes exist. The auto loop @0x1E500 reads it
+  and exits if set. The 0xFF query @0x135A4 returns it as bit1 (bit0 = gp-142 flag).
+  → The EC never re-enables auto fan by itself; the flag persists across S3 (EC RAM is
+  alive in S3) until the host clears it or the EC resets. Caveat: computed-pointer
+  writes not covered by the gp-relative/absolute searches.
+- **Power sequencing is BC-Link steps, not internal GPIO toggles (in this path).**
+  The state machine containing the CPU_OK block (func @0xD742) sets bits on the
+  F01400 companion (channel code 2) regs 0x0B/0x0C/0x0D in state-specific orders with
+  delays via 0x12F30, then polls status byte `[0xF0C8A4-156]` = 0xF0C808 bit1.
+  Helper cluster: 0x111CC = read-bit, 0x11208 = RMW set/clear-bit, 0x11254/0x11284 =
+  read/write halves, 0x80AC = packed channel decode (2→F01400, 3→F01580, 4→F01500).
+- **GPIO102 (DDR_HVREF_RST_GATE) drive site: not yet found.** Internal-GPIO access in
+  this firmware goes through base 0xF0C760 with scaled (`ld.as`/`st.as`) offsets —
+  180 references, none in the D742 power-sequencing function. Pin→bank/offset mapping
+  for GPIO102 within that bank is the remaining trace (candidates: S3-entry task or
+  the 0xF0C760 accessor cluster). Bead stays open.
+
 ## e65-idv — CPU_OK handshake / GPIO names
 - Flag byte `0x800002` (0x7FFFFC+6) bit 3 = **"CPU_OK pending"**. Set @0xD9F4 during power-on sequencing
   (when bit 6 of 0x800001 set); cleared on power-down @0x17ECC and by **mailbox cmd 0xC2** (@0x9E0A, which also
   stores the 16-bit arg to gp+156).
-- While pending (or config flag bit 2), @0xDA18 arms a timer (0x28500, via 0x11208) — almost certainly the
-  "no CPU_OK → EC power-cycles the box" watchdog that coreboot's `mec5035_cpu_ok()` exists to satisfy.
-  Unit of 0x28500 (165120) not determined (ms ≈ 165 s, more likely a smaller tick).
+- While pending (or config flag bit 2), @0xDA18 calls helper 0x11208 with packed arg 0x28500.
+  **CORRECTION 2026-12-28 (e65-esu): 0x11208 is not a timer arm.** It is a BC-Link
+  read-modify-write bit helper: packed = channel-code<<16 | reg<<8 | bit; 0x80AC maps
+  channel code 2 → base 0xF01400, read via 0x5B4C, set/clear bit (arg2), write via 0x11284→0x5BF8.
+  So 0x28500 = F01400-companion reg 0x85, bit 0, **cleared**. The "165120 watchdog" reading was wrong;
+  whether a CPU_OK watchdog exists elsewhere is again open (cmd 0xC2 handler @0x9E0A cleared the
+  pending bit unconditionally in the earlier trace).
 - GPIO debug-name table @0x142C4 (index→string): 0 PLTRST_DELAY#, 1 LCD_TST, 2 RS600_1p8V, 4 nCB_HWSPND,
   5 nBKLGT_DET, 8 KB_VCORE_LOAD_LN, else UNKNOWN. ("RS600" = leftover from an AMD-platform codebase.)
 - **DRAM reset gate: not identified statically.** No string names it; the GPIO block (F0_C4xx–C7xx) accesses

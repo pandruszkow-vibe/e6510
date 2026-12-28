@@ -69,8 +69,10 @@ mid-stress and observe fail-safe. Compare against stock-ME baseline
 
 ## Open questions
 
-- Does cmd 0xFA/4 persist across S3/S5 and EC resets? (EC-FINDINGS flag
-  handling @0x132E4 / gp-225 lifecycle)
+- Does cmd 0xFA/4 persist across S3/S5 and EC resets? **Answered 2026-12-28
+  (EC-FINDINGS e65-esu):** `[gp,-225]` is written only by 0xFA sub3/sub4 — EC never
+  re-enables auto by itself; persists across S3 until host clears it or EC resets.
+  (S5/EC-reset clearing is by RAM re-init; governor should re-assert after resume.)
 - Exact RPM→TACH semantics at level 131 (EC-FINDINGS: count=0x3C00000/rpm,
   <1000 stops) — governor floor must stay ≥1000 or use level 1.
 - SMI timer availability/period on bd82x6x with our SMM setup (TSR builds
