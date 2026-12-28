@@ -53,6 +53,9 @@ Done (dry, no hardware yet):
   reset gate + mainboard smihandler (mec5035 ACPI enable).
 - Project dashboard: `make dashboard` (local) and GitHub Pages at
   https://pandruszkow-vibe.github.io/e6510/ (`make pages` republishes).
+- Measurement USB images (testimg dump/thermal/tsr/flashtools) are published
+  as **GitHub Releases with semver tags** (first: v1.0.0) — see
+  `testimg/README.md` “Download (GitHub Releases)”.
 - Bootable test images (dump/thermal/tsr/flashtools) built and
   QEMU-validated — `testimg/README.md`.
 
