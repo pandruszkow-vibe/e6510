@@ -39,7 +39,15 @@ jobs:
       - name: Install host dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq flex bison gnat
+          # GNAT major must match the DEFAULT gcc major or buildgcc's
+          # have_gnat() fails ("Missing tool: gnat") — apt's `gnat`
+          # metapackage may lag/lead the runner's gcc. Install matching.
+          ver=$(gcc -dumpversion | cut -d. -f1)
+          sudo apt-get install -y -qq flex bison "gnat-$ver" || sudo apt-get install -y -qq flex bison gnat
+          gcc --version | head -n 1
+          echo "gnat1 for default gcc: $(gcc -print-prog-name=gnat1)"
+          ls -l "$(gcc -print-prog-name=gnat1)" || true
+          command -v gnatmake gnatbind || true
 
       - name: Clone pinned coreboot
         run: |
