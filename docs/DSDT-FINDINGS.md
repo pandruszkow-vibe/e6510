@@ -59,8 +59,13 @@ programs DnnIR (defaults 0 ⇒ everything GSI16/LNKA) and `pch_pirq_init` sets
 all PIRQs to IRQ11. Root-port downstream _PRT (pcie.asl IRQM) matches Dell for
 RP1–4 ✓. Gaps: PEG 01.0 off (needed for NVS SKUs; LA‑5571P UMA user machine
 unaffected), 16.0/16.2 off, no entries for non-INT_PIN pins.
-**Fix candidate (filed separately):** program RCBA DnnIR per Dell PR00 in
-`pch_pirq_init` (+ revisit all-IRQ11), enable PEG per-variant.
+**Fix (patch 0007, done):** `pch_pirq_init` programs RCBA DnnIR per Dell
+PR00, gated on `BOARD_DELL_IRONLAKE_LATITUDE_COMMON`: D22IR=0x1230 (MEI
+A,D,C,B), D25IR=0x0004 (LAN→E/GSI20), D26IR=0x0000 (EHCI#2→A/16),
+D27IR=0x0006 (audio→G/22), D28IR=0x3210 (RPs A–D), D29IR=0x0001
+(EHCI#1→B/17), D31IR=0x0235 (LPC/SATA F,D,C,A). PIRQA–H IRQ11 legacy
+default kept (APIC GSIs come from DnnIR via the generator). Remaining:
+PEG 01.0 per-variant for NVS SKUs; hardware verify via dump.
 
 ## Other
 
@@ -76,6 +81,6 @@ unaffected), 16.0/16.2 off, no entries for non-INT_PIN pins.
 ## Status
 
 - Patch 0006 (EC inclusion + platform): **done, built rc=0 ×2 variants**.
-- Remaining (tracked on e65-pur notes / follow-up bead for PIRQ): EC06-vs-EC00
-  hardware verify (EC RAM dump in e65-4a3), BAT1, BBIF fields, lid _PRW,
-  RP _PRW, OS-type EC01, DnnIR programming, PEG per-variant.
+- Patch 0007 (DnnIR programming per Dell PR00): **done** (see _PRT section).
+- Remaining: EC06-vs-EC00 hardware verify (EC RAM dump in e65-4a3), BAT1,
+  BBIF fields, lid _PRW, RP _PRW, OS-type EC01, PEG per-variant.

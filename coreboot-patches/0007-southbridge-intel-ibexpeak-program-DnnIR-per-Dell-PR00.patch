@@ -1,0 +1,41 @@
+From 894ba1a32e5994152c108aabac926f1f72fc76d7 Mon Sep 17 00:00:00 2001
+From: Piotr Andruszkow <github@andruszkow.com>
+Date: Mon, 28 Dec 2026 16:00:03 +0000
+Subject: [PATCH] southbridge/intel/ibexpeak: program DnnIR per Dell PR00
+ (E6510/E6410)
+
+The SSDT _PRT generator reads RCBA DnnIR registers, but nothing programmed them (defaults 0 = all PIRQ A/GSI16) and pch_pirq_init set every PIRQ to IRQ11. On Dell ironlake_latitude boards, program DnnIR from Dell DSDT PR00/AR00: LAN E(GSI20), audio G(22), EHCI#1 B(17), EHCI#2 A(16), MEI A/D/C/B, root ports A-D, LPC/SATA F/D/C/A. Gated on BOARD_DELL_IRONLAKE_LATITUDE_COMMON so other Ibex Peak boards (t410/x201/ms2290) are unaffected. Verified: libgfxinit builds rc=0 for e6510 and e6410. Hardware verify via dump in e65-4a3.
+---
+ src/southbridge/intel/ibexpeak/lpc.c | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
+
+diff --git a/src/southbridge/intel/ibexpeak/lpc.c b/src/southbridge/intel/ibexpeak/lpc.c
+index c845b7f5..d02df4ef 100644
+--- a/src/southbridge/intel/ibexpeak/lpc.c
++++ b/src/southbridge/intel/ibexpeak/lpc.c
+@@ -93,6 +93,22 @@ static void pch_pirq_init(struct device *dev)
+ 	pci_write_config8(dev, PIRQG_ROUT, pirq_routing);
+ 	pci_write_config8(dev, PIRQH_ROUT, pirq_routing);
+ 
++	if (CONFIG(BOARD_DELL_IRONLAKE_LATITUDE_COMMON)) {
++		/*
++		 * Route PCH PIRQ inputs per Dell's PR00/AR00 tables so the
++		 * generated SSDT _PRT matches Dell GSIs (LAN=20, audio=22,
++		 * EHCI#1=17, LPC pins F/D/C/A...). DnnIR: 4 bits per pin,
++		 * value = PIRQ index (0=A .. 7=H).
++		 */
++		RCBA16(D22IR) = 0x1230; /* MEI 16.x pins 0-3: A,D,C,B */
++		RCBA16(D25IR) = 0x0004; /* LAN 19.0 pin0: E */
++		RCBA16(D26IR) = 0x0000; /* EHCI#2 1a.0 pin0: A */
++		RCBA16(D27IR) = 0x0006; /* Audio 1b.0 pin0: G */
++		RCBA16(D28IR) = 0x3210; /* Root ports 1c.x pins 0-3: A,B,C,D */
++		RCBA16(D29IR) = 0x0001; /* EHCI#1 1d.0 pin0: B */
++		RCBA16(D31IR) = 0x0235; /* LPC/SATA 1f.x pins 0-3: F,D,C,A */
++	}
++
+ 	for (irq_dev = all_devices; irq_dev; irq_dev = irq_dev->next) {
+ 		u8 int_pin=0;
+ 
+-- 
+2.51.0
+
