@@ -1,2 +1,2 @@
 base: 7d7dde85f0 (2026-12-14) coreboot main
-verified: patches 0001-0005 apply cleanly + build on 3c74bc4d (2026-12-28): E6510 NO_GFX_INIT rc=0, E6510 libgfxinit rc=0, E6410 libgfxinit rc=0 (canonical crossgcc C+Ada, pinned IASL 20251212); 0005 (per-variant gma-mainboard.ads + DP1 chassis DP) libgfxinit rc=0 both variants
+verified: patches 0001-0006 apply cleanly + build on 3c74bc4d (2026-12-28): E6510 NO_GFX_INIT rc=0, E6510 libgfxinit rc=0, E6410 libgfxinit rc=0 (canonical crossgcc C+Ada, pinned IASL 20251212); 0005 (per-variant gma-mainboard.ads + DP1 chassis DP) libgfxinit rc=0 both variants; 0006 (EC device inclusion + platform.asl) libgfxinit rc=0 both variants, dsdt.aml verified PNP0C09/BAT0

@@ -1,0 +1,60 @@
+From 6fb2052e64b30d6aab7f418b647e60949549313d Mon Sep 17 00:00:00 2001
+From: Piotr Andruszkow <github@andruszkow.com>
+Date: Mon, 28 Dec 2026 15:07:37 +0000
+Subject: [PATCH] mb/dell/ironlake_latitude: include EC device (mec5035) and
+ board platform.asl
+
+acpi/ec.asl was an empty stub, so the lpc.asl include emitted nothing: the built DSDT had no PNP0C09/EC/BAT0/lid devices at all (checked build/dsdt.dsl). Replace stub with MEC5035_EC_GPE 16 + upstream ec/dell/mec5035/acpi/ec.asl (snb_ivb_latitude pattern), and add board platform.asl (_WAK returns zero package, _PTS calls EC.EPTS) mirroring gm45_latitude. Verified: libgfxinit builds rc=0 for e6510+e6410; dsdt.aml now contains PNP0C09/BAT0/_PTS/_WAK.
+---
+ src/mainboard/dell/ironlake_latitude/acpi/ec.asl      |  7 +++++--
+ .../dell/ironlake_latitude/acpi/platform.asl          | 11 +++++++++++
+ src/mainboard/dell/ironlake_latitude/dsdt.asl         |  2 ++
+ 3 files changed, 18 insertions(+), 2 deletions(-)
+ create mode 100644 src/mainboard/dell/ironlake_latitude/acpi/platform.asl
+
+diff --git a/src/mainboard/dell/ironlake_latitude/acpi/ec.asl b/src/mainboard/dell/ironlake_latitude/acpi/ec.asl
+index 16990d45..b86e9b5e 100644
+--- a/src/mainboard/dell/ironlake_latitude/acpi/ec.asl
++++ b/src/mainboard/dell/ironlake_latitude/acpi/ec.asl
+@@ -1,3 +1,6 @@
+-/* SPDX-License-Identifier: CC-PDDC */
++/* SPDX-License-Identifier: GPL-2.0-only */
+ 
+-/* Please update the license if adding licensable material. */
++/* GPIO 0 is used for the EC SCI */
++#define MEC5035_EC_GPE 16
++
++#include <ec/dell/mec5035/acpi/ec.asl>
+diff --git a/src/mainboard/dell/ironlake_latitude/acpi/platform.asl b/src/mainboard/dell/ironlake_latitude/acpi/platform.asl
+new file mode 100644
+index 00000000..2f7de7ab
+--- /dev/null
++++ b/src/mainboard/dell/ironlake_latitude/acpi/platform.asl
+@@ -0,0 +1,11 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++
++Method(_WAK, 1)
++{
++	Return(Package() {0, 0})
++}
++
++Method(_PTS, 1)
++{
++	\_SB.PCI0.LPCB.EC.EPTS(Arg0)
++}
+diff --git a/src/mainboard/dell/ironlake_latitude/dsdt.asl b/src/mainboard/dell/ironlake_latitude/dsdt.asl
+index 28579ba7..60009f5f 100644
+--- a/src/mainboard/dell/ironlake_latitude/dsdt.asl
++++ b/src/mainboard/dell/ironlake_latitude/dsdt.asl
+@@ -14,6 +14,8 @@ DefinitionBlock(
+ )
+ {
+ 	#include <acpi/dsdt_top.asl>
++	#include "acpi/platform.asl"
++
+ 	#include <southbridge/intel/common/acpi/platform.asl>
+ 	#include <southbridge/intel/bd82x6x/acpi/globalnvs.asl>
+ 	#include <cpu/intel/common/acpi/cpu.asl>
+-- 
+2.51.0
+

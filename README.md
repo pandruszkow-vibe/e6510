@@ -16,7 +16,7 @@ archive/     GOLD originals, local-only (like the old bios/ rule — not in the 
 derived/     Derivation/decompilation outputs (regenerable, local-only):
   extracted/   32 dirs, e6510{e6410}{a01,a03–a07,a09–a17,p02}/ — PFS entries from archive/bios/; *.vbt carved only for a10 dirs so far (vbt.py carves any VBIOS on demand)
   ec-listing/  ec-e6510a10.s — ARC disassembly listing of the E6510 A10 EC firmware
-docs/        Derived documentation: EC-FINDINGS.md, ME-PLAN.md, FAN-GOVERNOR.md, VBT-FINDINGS.md, BIOS-FINDINGS.md, UPSTREAM-STATUS.md, DRY-VS-HARDWARE.md, RELEASES.md (+ RELEASES.txt)
+docs/        Derived documentation: EC-FINDINGS.md, ME-PLAN.md, FAN-GOVERNOR.md, VBT-FINDINGS.md, BIOS-FINDINGS.md, DSDT-FINDINGS.md, UPSTREAM-STATUS.md, DRY-VS-HARDWARE.md, RELEASES.md (+ RELEASES.txt)
 log/         Work logs: NOTES.md (session log, newest at bottom) + coreboot build logs
 adr/         Decision records index (INDEX.md); evidence lives in docs/
 tools/       Self-written extractors (no third-party code):
@@ -87,6 +87,7 @@ Blocked on hardware (beads e65-*):
 - `docs/BIOS-FINDINGS.md` — Dell BIOS package/PFS/ME/VBIOS inventory and conclusions.
 - `docs/UPSTREAM-STATUS.md` — upstream/Gerrit snapshot (2026-12-14) + hard constraints.
 - `docs/DRY-VS-HARDWARE.md` — what still needs hardware vs what static blob/schematic analysis can settle.
+- `docs/DSDT-FINDINGS.md` — Dell vs coreboot DSDT comparison (EC inclusion fixed by patch 0006; remaining gaps listed).
 - `docs/annex-e6510-manifest.csv` — all-OS E6510 binary annex index (26 Dell catalog packages in S3 `annex-e6510/`, with MD5s/source URLs).
 - `docs/annex-e6410-manifest.csv` — E6410 annex delta (2 model-specific packages in S3 `annex-e6410/`; other 24 catalog paths deduped to the E6510 annex).
 - `docs/RELEASES.md` — per-release BIOS/EC/ME/VBIOS table.
