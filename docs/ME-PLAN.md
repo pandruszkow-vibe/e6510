@@ -78,6 +78,22 @@ locate the pointer installer (KERNEL/ROM trace) or the single hardware run
 (0x2047C000, per LZMA header size + pointer consistency) — scratch
 disassembly preserved in `derived/qst-work/` (local-only).
 
+**Round 3 — installer trace (subagent ses_d42d3076, 2026-12-28):** No installer
+exists in KERNEL, POLICY or BUP code (all `st [reg,0x48]` sites there are the
+STATUS32 context idiom; zero references to QST structures from any other module;
+zero MMIO literals in any pcl pool). QST's `.data` catalog (fileoff 0xa000)
+lists objects (types 0x1025/0x102a/0x102e/0x1037…) whose slots are all zero in
+the file — filled at runtime by the loader/kernel object-creation path driven
+by QST's init ext-calls into the reserved stub page (0x2047AC70–0x2047B8F4,
+**not in the Unhuffme dump**), trampolining into KERNEL/ROM services. The
+physical PECI/SMLink code is therefore in none of the dumped modules.
+Prediction strengthens to ~65–70% for config3 over config2: a KERNEL-only
+image has no evidenced path to SMLink1 reports unless the ROM loader
+unconditionally creates a standalone reporting object. Residual unverifiable:
+reserved-page/ROMP bytes and QST's ARCv2 `.word` family (ARC600 binutils can't
+decode them). Definitive test remains the hardware run (e65-z5l).
+
 ## Open questions resolvable without hardware
-- QST disassembly (above) to confirm PECI/SMLink paths — feasible, ARC objdump via
-  `tools/ec2elf.py`-style wrapping at the module load base.
+- (Closed by rounds 2–3 above: QST physical path lives in reserved-page/ROM
+  loader code not present in module dumps — further static progress would
+  need a ROMP/stub-page dump, i.e. hardware.)
