@@ -8,7 +8,6 @@ Usage:
 Data sources: .beads/issues.jsonl (live), archive/ inventory (live),
 and the BOARD_MATRIX below (hand-maintained from docs/, dated).
 """
-import html
 import json
 import os
 import sys
@@ -17,16 +16,28 @@ from zoneinfo import ZoneInfo
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
+# Equivalent to html.escape(s) with the default quote=True, via a single-pass
+# translate (html.escape does the same five replacements, & first). Avoids
+# importing html (and html.entities); this script's runtime is startup-bound.
+_ESCAPE_TABLE = {38: "&amp;", 60: "&lt;", 62: "&gt;", 34: "&quot;", 39: "&#x27;"}
+
+
+def _escape(s):
+    return s.translate(_ESCAPE_TABLE)
+
 
 def load_issues():
     path = os.path.join(ROOT, ".beads", "issues.jsonl")
     issues = []
-    if os.path.exists(path):
-        with open(path) as f:
-            for line in f:
-                line = line.strip()
-                if line:
-                    issues.append(json.loads(line))
+    try:
+        f = open(path)
+    except FileNotFoundError:
+        return issues
+    with f:
+        for line in f:
+            line = line.strip()
+            if line:
+                issues.append(json.loads(line))
     return issues
 
 
@@ -38,11 +49,22 @@ def archive_inventory():
         if not os.path.isdir(d):
             continue
         size = count = 0
-        for dirpath, _dirs, files in os.walk(d):
-            for fn in files:
-                p = os.path.join(dirpath, fn)
-                count += 1
-                size += os.path.getsize(p)
+        stack = [d]
+        while stack:
+            try:
+                it = os.scandir(stack.pop())
+            except OSError:
+                continue
+            with it:
+                for entry in it:
+                    if entry.is_dir():
+                        # Like os.walk(followlinks=False): don't descend
+                        # into symlinked dirs (and don't count them).
+                        if not entry.is_symlink():
+                            stack.append(entry.path)
+                    else:
+                        count += 1
+                        size += entry.stat().st_size
         rows.append((sub, count, size))
     return rows
 
@@ -78,11 +100,13 @@ FEATURE_NOTES = [
 ]
 
 
+_PILL_LABELS = {"ok": "OK", "pending": "Pending", "hardware": "Needs hardware",
+                "blocked": "Blocked", "unsupported": "Unsupported",
+                "open": "Open", "in_progress": "In progress", "closed": "Closed"}
+
+
 def pill(status):
-    labels = {"ok": "OK", "pending": "Pending", "hardware": "Needs hardware",
-              "blocked": "Blocked", "unsupported": "Unsupported",
-              "open": "Open", "in_progress": "In progress", "closed": "Closed"}
-    return f'<span class="pill {html.escape(status)}">{labels.get(status, status)}</span>'
+    return f'<span class="pill {_escape(status)}">{_PILL_LABELS.get(status, status)}</span>'
 
 
 def todos_text(issues):
@@ -125,10 +149,11 @@ def todos_text(issues):
 
 
 def dashboard_html(issues):
-    esc = html.escape
+    esc = _escape
     counts = {}
     for i in issues:
-        counts[i.get("status", "?")] = counts.get(i.get("status", "?"), 0) + 1
+        st = i.get("status", "?")
+        counts[st] = counts.get(st, 0) + 1
     board_rows = "\n".join(
         "<tr>" + "".join([f"<td>{esc(r[0])}</td>"] + [f"<td>{pill(s)}</td>" for s in r[1:6]] +
                          [f"<td class='note'>{esc(r[6])}</td>"]) + "</tr>"
