@@ -1,0 +1,586 @@
+From ff8912d74bb52f9929ae05f019b39773b706896f Mon Sep 17 00:00:00 2001
+From: Piotr <noreply@localhost>
+Date: Mon, 14 Dec 2026 17:06:50 +0000
+Subject: [PATCH 3/3] mb/dell/ironlake_latitude: Fix build, add E6510 variant
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+🖥️ Based on Gerrit 76205 (E6410 WIP, Nicholas Chin).
+- dsdt.asl: include bd82x6x GlobalNVS (fixes iasl 'PPCM does not exist',
+  the Jenkins failure), drop duplicate \XHCI and leftover Lenovo H8 defines.
+- Select AZALIA_USE_LEGACY_VERB_TABLE (hda_verb.c uses the legacy table).
+- Move to dell/ironlake_latitude with variants e6410/e6510
+  (gpio.c, hda_verb.c, data.vbt, overridetree.cb per variant).
+- E6510: subsystem ID 1028:040b, VBT from E6510 A17 VBIOS 33.28 (BDB 163).
+  GPIOs and HDA pin config copied from E6410, unverified.
+
+Build-tested only (i386 crossgcc, NO_GFX_INIT, no payload).
+---
+ src/mainboard/dell/e6410/Kconfig              |  41 -----
+ src/mainboard/dell/e6410/Kconfig.name         |   2 -
+ src/mainboard/dell/ironlake_latitude/Kconfig  |  56 ++++++
+ .../dell/ironlake_latitude/Kconfig.name       |   7 +
+ .../Makefile.mk}                              |   3 +-
+ .../{e6410 => ironlake_latitude}/acpi/ec.asl  |   0
+ .../acpi/superio.asl                          |   0
+ .../board_info.txt                            |   0
+ .../{e6410 => ironlake_latitude}/bootblock.c  |   0
+ .../{e6410 => ironlake_latitude}/cmos.default |   0
+ .../{e6410 => ironlake_latitude}/cmos.layout  |   0
+ .../devicetree.cb                             |   0
+ .../{e6410 => ironlake_latitude}/dsdt.asl     |   5 +-
+ .../gma-mainboard.ads                         |   0
+ .../{e6410 => ironlake_latitude}/mainboard.c  |   0
+ .../{e6410 => ironlake_latitude}/romstage.c   |   0
+ .../variants}/e6410/data.vbt                  | Bin
+ .../variants}/e6410/gpio.c                    |   0
+ .../variants}/e6410/hda_verb.c                |   0
+ .../variants/e6410/overridetree.cb            |   7 +
+ .../ironlake_latitude/variants/e6510/data.vbt | Bin 0 -> 4060 bytes
+ .../ironlake_latitude/variants/e6510/gpio.c   | 174 ++++++++++++++++++
+ .../variants/e6510/hda_verb.c                 |  30 +++
+ .../variants/e6510/overridetree.cb            |   9 +
+ 24 files changed, 286 insertions(+), 48 deletions(-)
+ delete mode 100644 src/mainboard/dell/e6410/Kconfig
+ delete mode 100644 src/mainboard/dell/e6410/Kconfig.name
+ create mode 100644 src/mainboard/dell/ironlake_latitude/Kconfig
+ create mode 100644 src/mainboard/dell/ironlake_latitude/Kconfig.name
+ rename src/mainboard/dell/{e6410/Makefile.inc => ironlake_latitude/Makefile.mk} (59%)
+ rename src/mainboard/dell/{e6410 => ironlake_latitude}/acpi/ec.asl (100%)
+ rename src/mainboard/dell/{e6410 => ironlake_latitude}/acpi/superio.asl (100%)
+ rename src/mainboard/dell/{e6410 => ironlake_latitude}/board_info.txt (100%)
+ rename src/mainboard/dell/{e6410 => ironlake_latitude}/bootblock.c (100%)
+ rename src/mainboard/dell/{e6410 => ironlake_latitude}/cmos.default (100%)
+ rename src/mainboard/dell/{e6410 => ironlake_latitude}/cmos.layout (100%)
+ rename src/mainboard/dell/{e6410 => ironlake_latitude}/devicetree.cb (100%)
+ rename src/mainboard/dell/{e6410 => ironlake_latitude}/dsdt.asl (87%)
+ rename src/mainboard/dell/{e6410 => ironlake_latitude}/gma-mainboard.ads (100%)
+ rename src/mainboard/dell/{e6410 => ironlake_latitude}/mainboard.c (100%)
+ rename src/mainboard/dell/{e6410 => ironlake_latitude}/romstage.c (100%)
+ rename src/mainboard/dell/{ => ironlake_latitude/variants}/e6410/data.vbt (100%)
+ rename src/mainboard/dell/{ => ironlake_latitude/variants}/e6410/gpio.c (100%)
+ rename src/mainboard/dell/{ => ironlake_latitude/variants}/e6410/hda_verb.c (100%)
+ create mode 100644 src/mainboard/dell/ironlake_latitude/variants/e6410/overridetree.cb
+ create mode 100644 src/mainboard/dell/ironlake_latitude/variants/e6510/data.vbt
+ create mode 100644 src/mainboard/dell/ironlake_latitude/variants/e6510/gpio.c
+ create mode 100644 src/mainboard/dell/ironlake_latitude/variants/e6510/hda_verb.c
+ create mode 100644 src/mainboard/dell/ironlake_latitude/variants/e6510/overridetree.cb
+
+diff --git a/src/mainboard/dell/e6410/Kconfig b/src/mainboard/dell/e6410/Kconfig
+deleted file mode 100644
+index bd3062ead5..0000000000
+--- a/src/mainboard/dell/e6410/Kconfig
++++ /dev/null
+@@ -1,41 +0,0 @@
+-if BOARD_DELL_E6410
+-
+-config BOARD_SPECIFIC_OPTIONS
+-	def_bool y
+-	select BOARD_ROMSIZE_KB_12288
+-	select EC_DELL_MEC5035
+-	select HAVE_ACPI_RESUME
+-	select HAVE_ACPI_TABLES
+-	select HAVE_CMOS_DEFAULT
+-	select HAVE_OPTION_TABLE
+-	select INTEL_GMA_HAVE_VBT
+-	select INTEL_INT15
+-	select MAINBOARD_HAS_LIBGFXINIT
+-	select MAINBOARD_USES_IFD_GBE_REGION
+-	select NORTHBRIDGE_INTEL_IRONLAKE
+-	select NO_UART_ON_SUPERIO
+-	select SOUTHBRIDGE_INTEL_IBEXPEAK
+-	select SYSTEM_TYPE_LAPTOP
+-
+-config CBFS_SIZE
+-	default 0x300000
+-
+-config MAINBOARD_DIR
+-	default "dell/e6410"
+-
+-config MAINBOARD_PART_NUMBER
+-	default "Latitude E6410"
+-
+-config USBDEBUG_HCD_INDEX
+-	int
+-	default 2
+-
+-config MAX_CPUS
+-	int
+-	default 8
+-
+-config DRAM_RESET_GATE_GPIO
+-	int
+-	default 10
+-
+-endif
+diff --git a/src/mainboard/dell/e6410/Kconfig.name b/src/mainboard/dell/e6410/Kconfig.name
+deleted file mode 100644
+index d0ed01fe13..0000000000
+--- a/src/mainboard/dell/e6410/Kconfig.name
++++ /dev/null
+@@ -1,2 +0,0 @@
+-config BOARD_DELL_E6410
+-	bool "Latitude E6410"
+diff --git a/src/mainboard/dell/ironlake_latitude/Kconfig b/src/mainboard/dell/ironlake_latitude/Kconfig
+new file mode 100644
+index 0000000000..a1097ce652
+--- /dev/null
++++ b/src/mainboard/dell/ironlake_latitude/Kconfig
+@@ -0,0 +1,56 @@
++config BOARD_DELL_IRONLAKE_LATITUDE_COMMON
++	def_bool n
++	select BOARD_ROMSIZE_KB_12288
++	select AZALIA_USE_LEGACY_VERB_TABLE
++	select EC_DELL_MEC5035
++	select HAVE_ACPI_RESUME
++	select HAVE_ACPI_TABLES
++	select HAVE_CMOS_DEFAULT
++	select HAVE_OPTION_TABLE
++	select INTEL_GMA_HAVE_VBT
++	select INTEL_INT15
++	select MAINBOARD_HAS_LIBGFXINIT
++	select MAINBOARD_USES_IFD_GBE_REGION
++	select NORTHBRIDGE_INTEL_IRONLAKE
++	select NO_UART_ON_SUPERIO
++	select SOUTHBRIDGE_INTEL_IBEXPEAK
++	select SYSTEM_TYPE_LAPTOP
++
++config BOARD_DELL_LATITUDE_E6410
++	select BOARD_DELL_IRONLAKE_LATITUDE_COMMON
++
++config BOARD_DELL_LATITUDE_E6510
++	select BOARD_DELL_IRONLAKE_LATITUDE_COMMON
++
++if BOARD_DELL_IRONLAKE_LATITUDE_COMMON
++
++config CBFS_SIZE
++	default 0x300000
++
++config MAINBOARD_DIR
++	default "dell/ironlake_latitude"
++
++config MAINBOARD_PART_NUMBER
++	default "Latitude E6410" if BOARD_DELL_LATITUDE_E6410
++	default "Latitude E6510" if BOARD_DELL_LATITUDE_E6510
++
++config VARIANT_DIR
++	default "e6410" if BOARD_DELL_LATITUDE_E6410
++	default "e6510" if BOARD_DELL_LATITUDE_E6510
++
++config OVERRIDE_DEVICETREE
++	default "variants/\$(CONFIG_VARIANT_DIR)/overridetree.cb"
++
++config USBDEBUG_HCD_INDEX
++	int
++	default 2
++
++config MAX_CPUS
++	int
++	default 8
++
++config DRAM_RESET_GATE_GPIO
++	int
++	default 10
++
++endif
+diff --git a/src/mainboard/dell/ironlake_latitude/Kconfig.name b/src/mainboard/dell/ironlake_latitude/Kconfig.name
+new file mode 100644
+index 0000000000..02f9dee603
+--- /dev/null
++++ b/src/mainboard/dell/ironlake_latitude/Kconfig.name
+@@ -0,0 +1,7 @@
++## SPDX-License-Identifier: GPL-2.0-only
++
++config BOARD_DELL_LATITUDE_E6410
++	bool "Latitude E6410"
++
++config BOARD_DELL_LATITUDE_E6510
++	bool "Latitude E6510"
+diff --git a/src/mainboard/dell/e6410/Makefile.inc b/src/mainboard/dell/ironlake_latitude/Makefile.mk
+similarity index 59%
+rename from src/mainboard/dell/e6410/Makefile.inc
+rename to src/mainboard/dell/ironlake_latitude/Makefile.mk
+index e1e709a868..e83d401a6a 100644
+--- a/src/mainboard/dell/e6410/Makefile.inc
++++ b/src/mainboard/dell/ironlake_latitude/Makefile.mk
+@@ -4,4 +4,5 @@ bootblock-y += bootblock.c
+ 
+ ramstage-$(CONFIG_MAINBOARD_USE_LIBGFXINIT) += gma-mainboard.ads
+ 
+-romstage-y += gpio.c
++romstage-y += variants/$(VARIANT_DIR)/gpio.c
++ramstage-y += variants/$(VARIANT_DIR)/hda_verb.c
+diff --git a/src/mainboard/dell/e6410/acpi/ec.asl b/src/mainboard/dell/ironlake_latitude/acpi/ec.asl
+similarity index 100%
+rename from src/mainboard/dell/e6410/acpi/ec.asl
+rename to src/mainboard/dell/ironlake_latitude/acpi/ec.asl
+diff --git a/src/mainboard/dell/e6410/acpi/superio.asl b/src/mainboard/dell/ironlake_latitude/acpi/superio.asl
+similarity index 100%
+rename from src/mainboard/dell/e6410/acpi/superio.asl
+rename to src/mainboard/dell/ironlake_latitude/acpi/superio.asl
+diff --git a/src/mainboard/dell/e6410/board_info.txt b/src/mainboard/dell/ironlake_latitude/board_info.txt
+similarity index 100%
+rename from src/mainboard/dell/e6410/board_info.txt
+rename to src/mainboard/dell/ironlake_latitude/board_info.txt
+diff --git a/src/mainboard/dell/e6410/bootblock.c b/src/mainboard/dell/ironlake_latitude/bootblock.c
+similarity index 100%
+rename from src/mainboard/dell/e6410/bootblock.c
+rename to src/mainboard/dell/ironlake_latitude/bootblock.c
+diff --git a/src/mainboard/dell/e6410/cmos.default b/src/mainboard/dell/ironlake_latitude/cmos.default
+similarity index 100%
+rename from src/mainboard/dell/e6410/cmos.default
+rename to src/mainboard/dell/ironlake_latitude/cmos.default
+diff --git a/src/mainboard/dell/e6410/cmos.layout b/src/mainboard/dell/ironlake_latitude/cmos.layout
+similarity index 100%
+rename from src/mainboard/dell/e6410/cmos.layout
+rename to src/mainboard/dell/ironlake_latitude/cmos.layout
+diff --git a/src/mainboard/dell/e6410/devicetree.cb b/src/mainboard/dell/ironlake_latitude/devicetree.cb
+similarity index 100%
+rename from src/mainboard/dell/e6410/devicetree.cb
+rename to src/mainboard/dell/ironlake_latitude/devicetree.cb
+diff --git a/src/mainboard/dell/e6410/dsdt.asl b/src/mainboard/dell/ironlake_latitude/dsdt.asl
+similarity index 87%
+rename from src/mainboard/dell/e6410/dsdt.asl
+rename to src/mainboard/dell/ironlake_latitude/dsdt.asl
+index 4a73b6ffc4..28579ba70e 100644
+--- a/src/mainboard/dell/e6410/dsdt.asl
++++ b/src/mainboard/dell/ironlake_latitude/dsdt.asl
+@@ -1,9 +1,7 @@
+ /* SPDX-License-Identifier: GPL-2.0-only */
+ 
+-#define THINKPAD_EC_GPE 17
+ #define BRIGHTNESS_UP \_SB.PCI0.GFX0.INCB
+ #define BRIGHTNESS_DOWN \_SB.PCI0.GFX0.DECB
+-#define EC_LENOVO_H8_ME_WORKAROUND 1
+ 
+ #include <acpi/acpi.h>
+ DefinitionBlock(
+@@ -17,6 +15,7 @@ DefinitionBlock(
+ {
+ 	#include <acpi/dsdt_top.asl>
+ 	#include <southbridge/intel/common/acpi/platform.asl>
++	#include <southbridge/intel/bd82x6x/acpi/globalnvs.asl>
+ 	#include <cpu/intel/common/acpi/cpu.asl>
+ 
+ 	Scope (\_SB) {
+@@ -24,8 +23,6 @@ DefinitionBlock(
+ 		{
+ 			#include <northbridge/intel/ironlake/acpi/ironlake.asl>
+ 
+-			/* TBD: Remove. */
+-			Name(\XHCI, 0)
+ 			#include <southbridge/intel/bd82x6x/acpi/pch.asl>
+ 
+ 			#include <drivers/intel/gma/acpi/default_brightness_levels.asl>
+diff --git a/src/mainboard/dell/e6410/gma-mainboard.ads b/src/mainboard/dell/ironlake_latitude/gma-mainboard.ads
+similarity index 100%
+rename from src/mainboard/dell/e6410/gma-mainboard.ads
+rename to src/mainboard/dell/ironlake_latitude/gma-mainboard.ads
+diff --git a/src/mainboard/dell/e6410/mainboard.c b/src/mainboard/dell/ironlake_latitude/mainboard.c
+similarity index 100%
+rename from src/mainboard/dell/e6410/mainboard.c
+rename to src/mainboard/dell/ironlake_latitude/mainboard.c
+diff --git a/src/mainboard/dell/e6410/romstage.c b/src/mainboard/dell/ironlake_latitude/romstage.c
+similarity index 100%
+rename from src/mainboard/dell/e6410/romstage.c
+rename to src/mainboard/dell/ironlake_latitude/romstage.c
+diff --git a/src/mainboard/dell/e6410/data.vbt b/src/mainboard/dell/ironlake_latitude/variants/e6410/data.vbt
+similarity index 100%
+rename from src/mainboard/dell/e6410/data.vbt
+rename to src/mainboard/dell/ironlake_latitude/variants/e6410/data.vbt
+diff --git a/src/mainboard/dell/e6410/gpio.c b/src/mainboard/dell/ironlake_latitude/variants/e6410/gpio.c
+similarity index 100%
+rename from src/mainboard/dell/e6410/gpio.c
+rename to src/mainboard/dell/ironlake_latitude/variants/e6410/gpio.c
+diff --git a/src/mainboard/dell/e6410/hda_verb.c b/src/mainboard/dell/ironlake_latitude/variants/e6410/hda_verb.c
+similarity index 100%
+rename from src/mainboard/dell/e6410/hda_verb.c
+rename to src/mainboard/dell/ironlake_latitude/variants/e6410/hda_verb.c
+diff --git a/src/mainboard/dell/ironlake_latitude/variants/e6410/overridetree.cb b/src/mainboard/dell/ironlake_latitude/variants/e6410/overridetree.cb
+new file mode 100644
+index 0000000000..56f45ae5ab
+--- /dev/null
++++ b/src/mainboard/dell/ironlake_latitude/variants/e6410/overridetree.cb
+@@ -0,0 +1,7 @@
++## SPDX-License-Identifier: GPL-2.0-only
++
++chip northbridge/intel/ironlake
++	device domain 0 on
++		subsystemid 0x1028 0x040a inherit
++	end
++end
+diff --git a/src/mainboard/dell/ironlake_latitude/variants/e6510/data.vbt b/src/mainboard/dell/ironlake_latitude/variants/e6510/data.vbt
+new file mode 100644
+index 0000000000000000000000000000000000000000..721b1dc20ab5ecdd2e704448fdeb7e9cd0a7a9ed
+GIT binary patch
+literal 4060
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/src/mainboard/dell/ironlake_latitude/variants/e6510/gpio.c b/src/mainboard/dell/ironlake_latitude/variants/e6510/gpio.c
+new file mode 100644
+index 0000000000..da34a6e293
+--- /dev/null
++++ b/src/mainboard/dell/ironlake_latitude/variants/e6510/gpio.c
+@@ -0,0 +1,174 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++
++#include <southbridge/intel/common/gpio.h>
++
++static const struct pch_gpio_set1 pch_gpio_set1_mode = {
++	.gpio0  = GPIO_MODE_NATIVE,
++	.gpio1  = GPIO_MODE_GPIO,
++	.gpio2  = GPIO_MODE_GPIO,
++	.gpio3  = GPIO_MODE_GPIO,
++	.gpio4  = GPIO_MODE_GPIO,
++	.gpio5  = GPIO_MODE_NATIVE,
++	.gpio6  = GPIO_MODE_GPIO,
++	.gpio7  = GPIO_MODE_GPIO,
++	.gpio8  = GPIO_MODE_GPIO,
++	.gpio9  = GPIO_MODE_NATIVE,
++	.gpio10 = GPIO_MODE_NATIVE,
++	.gpio11 = GPIO_MODE_NATIVE,
++	.gpio12 = GPIO_MODE_NATIVE,
++	.gpio13 = GPIO_MODE_GPIO,
++	.gpio14 = GPIO_MODE_NATIVE,
++	.gpio15 = GPIO_MODE_GPIO,
++	.gpio16 = GPIO_MODE_GPIO,
++	.gpio17 = GPIO_MODE_GPIO,
++	.gpio18 = GPIO_MODE_NATIVE,
++	.gpio19 = GPIO_MODE_GPIO,
++	.gpio20 = GPIO_MODE_NATIVE,
++	.gpio21 = GPIO_MODE_GPIO,
++	.gpio22 = GPIO_MODE_GPIO,
++	.gpio23 = GPIO_MODE_NATIVE,
++	.gpio24 = GPIO_MODE_GPIO,
++	.gpio25 = GPIO_MODE_NATIVE,
++	.gpio26 = GPIO_MODE_NATIVE,
++	.gpio27 = GPIO_MODE_GPIO,
++	.gpio28 = GPIO_MODE_GPIO,
++	.gpio29 = GPIO_MODE_GPIO,
++	.gpio30 = GPIO_MODE_GPIO,
++	.gpio31 = GPIO_MODE_NATIVE,
++};
++
++static const struct pch_gpio_set1 pch_gpio_set1_direction = {
++	.gpio1  = GPIO_DIR_INPUT,
++	.gpio2  = GPIO_DIR_INPUT,
++	.gpio3  = GPIO_DIR_INPUT,
++	.gpio4  = GPIO_DIR_INPUT,
++	.gpio6  = GPIO_DIR_INPUT,
++	.gpio7  = GPIO_DIR_INPUT,
++	.gpio8  = GPIO_DIR_INPUT,
++	.gpio13 = GPIO_DIR_INPUT,
++	.gpio15 = GPIO_DIR_INPUT,
++	.gpio16 = GPIO_DIR_INPUT,
++	.gpio17 = GPIO_DIR_INPUT,
++	.gpio19 = GPIO_DIR_INPUT,
++	.gpio21 = GPIO_DIR_INPUT,
++	.gpio22 = GPIO_DIR_INPUT,
++	.gpio24 = GPIO_DIR_INPUT,
++	.gpio27 = GPIO_DIR_INPUT,
++	.gpio28 = GPIO_DIR_INPUT,
++	.gpio29 = GPIO_DIR_INPUT,
++	.gpio30 = GPIO_DIR_OUTPUT,
++};
++
++static const struct pch_gpio_set1 pch_gpio_set1_level = {
++	.gpio30 = GPIO_LEVEL_HIGH,
++};
++
++static const struct pch_gpio_set1 pch_gpio_set1_blink = {
++};
++
++static const struct pch_gpio_set1 pch_gpio_set1_invert = {
++	.gpio8  = GPIO_INVERT,
++	.gpio15 = GPIO_INVERT,
++};
++
++static const struct pch_gpio_set2 pch_gpio_set2_mode = {
++	.gpio32 = GPIO_MODE_NATIVE,
++	.gpio33 = GPIO_MODE_GPIO,
++	.gpio34 = GPIO_MODE_GPIO,
++	.gpio35 = GPIO_MODE_GPIO,
++	.gpio36 = GPIO_MODE_GPIO,
++	.gpio37 = GPIO_MODE_GPIO,
++	.gpio38 = GPIO_MODE_GPIO,
++	.gpio39 = GPIO_MODE_GPIO,
++	.gpio40 = GPIO_MODE_NATIVE,
++	.gpio41 = GPIO_MODE_NATIVE,
++	.gpio42 = GPIO_MODE_NATIVE,
++	.gpio43 = GPIO_MODE_NATIVE,
++	.gpio44 = GPIO_MODE_NATIVE,
++	.gpio45 = GPIO_MODE_GPIO,
++	.gpio46 = GPIO_MODE_GPIO,
++	.gpio47 = GPIO_MODE_NATIVE,
++	.gpio48 = GPIO_MODE_GPIO,
++	.gpio49 = GPIO_MODE_GPIO,
++	.gpio50 = GPIO_MODE_NATIVE,
++	.gpio51 = GPIO_MODE_NATIVE,
++	.gpio52 = GPIO_MODE_GPIO,
++	.gpio53 = GPIO_MODE_GPIO,
++	.gpio54 = GPIO_MODE_GPIO,
++	.gpio55 = GPIO_MODE_NATIVE,
++	.gpio56 = GPIO_MODE_NATIVE,
++	.gpio57 = GPIO_MODE_GPIO,
++	.gpio58 = GPIO_MODE_NATIVE,
++	.gpio59 = GPIO_MODE_NATIVE,
++	.gpio60 = GPIO_MODE_NATIVE,
++	.gpio61 = GPIO_MODE_NATIVE,
++	.gpio62 = GPIO_MODE_NATIVE,
++	.gpio63 = GPIO_MODE_NATIVE,
++};
++
++static const struct pch_gpio_set2 pch_gpio_set2_direction = {
++	.gpio33 = GPIO_DIR_INPUT,
++	.gpio34 = GPIO_DIR_OUTPUT,
++	.gpio35 = GPIO_DIR_INPUT,
++	.gpio36 = GPIO_DIR_INPUT,
++	.gpio37 = GPIO_DIR_INPUT,
++	.gpio38 = GPIO_DIR_INPUT,
++	.gpio39 = GPIO_DIR_INPUT,
++	.gpio45 = GPIO_DIR_INPUT,
++	.gpio46 = GPIO_DIR_INPUT,
++	.gpio48 = GPIO_DIR_INPUT,
++	.gpio49 = GPIO_DIR_OUTPUT,
++	.gpio52 = GPIO_DIR_INPUT,
++	.gpio53 = GPIO_DIR_INPUT,
++	.gpio54 = GPIO_DIR_INPUT,
++	.gpio57 = GPIO_DIR_INPUT,
++};
++
++static const struct pch_gpio_set2 pch_gpio_set2_level = {
++	.gpio34 = GPIO_LEVEL_LOW,
++	.gpio49 = GPIO_LEVEL_LOW,
++};
++
++static const struct pch_gpio_set3 pch_gpio_set3_mode = {
++	.gpio64 = GPIO_MODE_NATIVE,
++	.gpio65 = GPIO_MODE_NATIVE,
++	.gpio66 = GPIO_MODE_NATIVE,
++	.gpio67 = GPIO_MODE_GPIO,
++	.gpio68 = GPIO_MODE_NATIVE,
++	.gpio69 = GPIO_MODE_NATIVE,
++	.gpio70 = GPIO_MODE_NATIVE,
++	.gpio71 = GPIO_MODE_NATIVE,
++	.gpio72 = GPIO_MODE_NATIVE,
++	.gpio73 = GPIO_MODE_NATIVE,
++	.gpio74 = GPIO_MODE_GPIO,
++	.gpio75 = GPIO_MODE_NATIVE,
++};
++
++static const struct pch_gpio_set3 pch_gpio_set3_direction = {
++	.gpio67 = GPIO_DIR_OUTPUT,
++	.gpio74 = GPIO_DIR_INPUT,
++};
++
++static const struct pch_gpio_set3 pch_gpio_set3_level = {
++	.gpio67 = GPIO_LEVEL_LOW,
++};
++
++const struct pch_gpio_map mainboard_gpio_map = {
++	.set1 = {
++		.mode      = &pch_gpio_set1_mode,
++		.direction = &pch_gpio_set1_direction,
++		.level     = &pch_gpio_set1_level,
++		.blink     = &pch_gpio_set1_blink,
++		.invert    = &pch_gpio_set1_invert,
++	},
++	.set2 = {
++		.mode      = &pch_gpio_set2_mode,
++		.direction = &pch_gpio_set2_direction,
++		.level     = &pch_gpio_set2_level,
++	},
++	.set3 = {
++		.mode      = &pch_gpio_set3_mode,
++		.direction = &pch_gpio_set3_direction,
++		.level     = &pch_gpio_set3_level,
++	},
++};
+diff --git a/src/mainboard/dell/ironlake_latitude/variants/e6510/hda_verb.c b/src/mainboard/dell/ironlake_latitude/variants/e6510/hda_verb.c
+new file mode 100644
+index 0000000000..a89398c3b9
+--- /dev/null
++++ b/src/mainboard/dell/ironlake_latitude/variants/e6510/hda_verb.c
+@@ -0,0 +1,30 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++
++#include <device/azalia_device.h>
++
++const u32 cim_verb_data[] = {
++	0x111d76d5,	/* Codec Vendor / Device ID: IDT 92HD81B1C5 */
++	0x1028040b,	/* Subsystem ID */
++	10,		/* Number of 4 dword sets */
++	AZALIA_PIN_CFG(0, 0x0a, 0x04a11020),
++	AZALIA_PIN_CFG(0, 0x0b, 0x0421101f),
++	AZALIA_PIN_CFG(0, 0x0c, 0x400000f0),
++	AZALIA_PIN_CFG(0, 0x0d, 0x90170110),
++	AZALIA_PIN_CFG(0, 0x0e, 0x23011050),
++	AZALIA_PIN_CFG(0, 0x0f, 0x23a1102e),
++	AZALIA_PIN_CFG(0, 0x10, 0x400000f3),
++	AZALIA_PIN_CFG(0, 0x11, 0x90a60130),
++	AZALIA_PIN_CFG(0, 0x1f, 0x400000f0),
++	AZALIA_PIN_CFG(0, 0x20, 0x400000f0),
++
++	0x80862804,	/* Codec Vendor / Device ID: Intel Ibexpeak HDMI. */
++	0x80860101,	/* Subsystem ID */
++	3,		/* Number of 4 dword sets */
++	AZALIA_PIN_CFG(3, 0x04, 0x18560010),
++	AZALIA_PIN_CFG(3, 0x05, 0x18560020),
++	AZALIA_PIN_CFG(3, 0x06, 0x58560030),
++};
++
++const u32 pc_beep_verbs[0] = {};
++
++AZALIA_ARRAY_SIZES;
+diff --git a/src/mainboard/dell/ironlake_latitude/variants/e6510/overridetree.cb b/src/mainboard/dell/ironlake_latitude/variants/e6510/overridetree.cb
+new file mode 100644
+index 0000000000..5d07d87320
+--- /dev/null
++++ b/src/mainboard/dell/ironlake_latitude/variants/e6510/overridetree.cb
+@@ -0,0 +1,9 @@
++## SPDX-License-Identifier: GPL-2.0-only
++
++# Subsystem ID 0x040b from Dell PFS metadata (Model=040B).
++# TODO: PEG (01.0) on for NVS 3100M SKUs; GPIOs and HDA verbs copied from E6410, unverified.
++chip northbridge/intel/ironlake
++	device domain 0 on
++		subsystemid 0x1028 0x040b inherit
++	end
++end
+-- 
+2.51.0
+

@@ -1,0 +1,79 @@
+From 189f323d998b3dc6ad8d6cb746cde19104c3ec2c Mon Sep 17 00:00:00 2001
+From: b <b@b>
+Date: Mon, 14 Dec 2026 18:38:25 +0000
+Subject: [PATCH 2/2] TSR: keep vendor SMM, skip coreboot SMM setup
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+🖥️ Replaces select NO_SMM (Kconfig werror conflicts).
+---
+ src/console/Kconfig                          | 1 -
+ src/cpu/intel/model_2065x/model_2065x_init.c | 2 ++
+ src/cpu/x86/mp_init.c                        | 4 ++--
+ src/cpu/x86/smi_trigger.c                    | 2 +-
+ 4 files changed, 5 insertions(+), 4 deletions(-)
+
+diff --git a/src/console/Kconfig b/src/console/Kconfig
+index fe89e092..e4660e9a 100644
+--- a/src/console/Kconfig
++++ b/src/console/Kconfig
+@@ -280,7 +280,6 @@ config CONSOLE_NE2K_IO_PORT
+ config TSR_RAM_BOOT
+ 	bool "TSR test mode: ramstage started by kexec on top of vendor firmware"
+ 	default n
+-	select NO_SMM
+ 	help
+ 	  Test-only. ramstage is entered from a running OS (kexec) after the vendor
+ 	  firmware did raminit. CBFS is read from a RAM copy at TSR_ROM_RAM_BASE,
+diff --git a/src/cpu/intel/model_2065x/model_2065x_init.c b/src/cpu/intel/model_2065x/model_2065x_init.c
+index af9bdb3a..27442051 100644
+--- a/src/cpu/intel/model_2065x/model_2065x_init.c
++++ b/src/cpu/intel/model_2065x/model_2065x_init.c
+@@ -174,6 +174,8 @@ static void post_mp_init(void)
+ 
+ 	/* Now that all APs have been relocated as well as the BSP let SMIs
+ 	 * start flowing. */
++	if (CONFIG(TSR_RAM_BOOT))
++		return; /* vendor SMM stays resident; do not touch SMI/SMRAM */
+ 	global_smi_enable();
+ 
+ 	/* Lock down the SMRAM space. */
+diff --git a/src/cpu/x86/mp_init.c b/src/cpu/x86/mp_init.c
+index 4b39c8b0..e0114089 100644
+--- a/src/cpu/x86/mp_init.c
++++ b/src/cpu/x86/mp_init.c
+@@ -1177,7 +1177,7 @@ static void fill_mp_state(struct mp_state *state, const struct mp_ops *ops)
+ 	if (ops->get_cpu_count != NULL)
+ 		state->cpu_count = ops->get_cpu_count();
+ 
+-	if (CONFIG(HAVE_SMI_HANDLER))
++	if (CONFIG(HAVE_SMI_HANDLER) && !CONFIG(TSR_RAM_BOOT))
+ 		fill_mp_state_smm(state, ops);
+ }
+ 
+@@ -1233,7 +1233,7 @@ static enum cb_err do_mp_init_with_smm(struct bus *cpu_bus, const struct mp_ops
+ 
+ 	/* If SMM is not enabled due to some initialization failure, then SMM is unlocked.
+ 	   So return error such that post_mp_init does not enable SMI. */
+-	if (CONFIG(HAVE_SMI_HANDLER) && !is_smm_enabled()) {
++	if (CONFIG(HAVE_SMI_HANDLER) && !CONFIG(TSR_RAM_BOOT) && !is_smm_enabled()) {
+ 		printk(BIOS_ERR, "SMM was disabled due to initialization failure.\n");
+ 		return CB_ERR;
+ 	}
+diff --git a/src/cpu/x86/smi_trigger.c b/src/cpu/x86/smi_trigger.c
+index 96b1dc8c..6b11384c 100644
+--- a/src/cpu/x86/smi_trigger.c
++++ b/src/cpu/x86/smi_trigger.c
+@@ -38,7 +38,7 @@ static void apmc_log(const char *fn, u8 cmd)
+ enum cb_err apm_control(u8 cmd)
+ {
+ 	/* Never proceed inside SMI handler or without one. */
+-	if (ENV_SMM || !CONFIG(HAVE_SMI_HANDLER))
++	if (ENV_SMM || !CONFIG(HAVE_SMI_HANDLER) || CONFIG(TSR_RAM_BOOT))
+ 		return CB_ERR;
+ 
+ 	apmc_log(__func__, cmd);
+-- 
+2.51.0
+

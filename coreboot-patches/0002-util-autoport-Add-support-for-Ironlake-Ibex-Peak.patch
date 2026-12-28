@@ -1,0 +1,239 @@
+From 2d2d42419e99a7abd3ba559427194bf934546655 Mon Sep 17 00:00:00 2001
+From: Nicholas Chin <nic.c3.14@gmail.com>
+Date: Sun, 21 Dec 2025 19:18:31 -0700
+Subject: [PATCH 2/3] util/autoport: Add support for Ironlake/Ibex Peak
+
+Change-Id: I7e4332ec04e6da9a8f87562b9a85a473e378877f
+Signed-off-by: Nicholas Chin <nic.c3.14@gmail.com>
+---
+ util/autoport/azalia.go   |   3 +
+ util/autoport/ibexpeak.go | 130 ++++++++++++++++++++++++++++++++++++++
+ util/autoport/ironlake.go |  65 +++++++++++++++++++
+ 3 files changed, 198 insertions(+)
+ create mode 100644 util/autoport/ibexpeak.go
+ create mode 100644 util/autoport/ironlake.go
+
+diff --git a/util/autoport/azalia.go b/util/autoport/azalia.go
+index eee5938829..295a62b7bc 100644
+--- a/util/autoport/azalia.go
++++ b/util/autoport/azalia.go
+@@ -74,6 +74,9 @@ AZALIA_ARRAY_SIZES;
+ func init() {
+ 	/* I82801GX/I945 */
+ 	RegisterPCI(0x8086, 0x27d8, azalia{})
++	/* Ibex Peak */
++	RegisterPCI(0x8086, 0x3b56, azalia{})
++	RegisterPCI(0x8086, 0x3b57, azalia{})
+ 	/* BD82X6X/sandybridge */
+ 	RegisterPCI(0x8086, 0x1c20, azalia{})
+ 	/* C216/ivybridge */
+diff --git a/util/autoport/ibexpeak.go b/util/autoport/ibexpeak.go
+new file mode 100644
+index 0000000000..36da2ac6de
+--- /dev/null
++++ b/util/autoport/ibexpeak.go
+@@ -0,0 +1,130 @@
++package main
++
++import "fmt"
++
++type ibexpeak struct {
++	variant string
++	node    *DevTreeNode
++}
++
++func (b ibexpeak) GetGPIOHeader() string {
++	return "southbridge/intel/bd82x6x/pch.h"
++}
++
++func (b ibexpeak) EnableGPE(in int) {
++	b.node.Registers[fmt.Sprintf("gpi%d_routing", in)] = "2"
++}
++
++func (b ibexpeak) EncodeGPE(in int) int {
++	return in + 0x10
++}
++
++func (b ibexpeak) DecodeGPE(in int) int {
++	return in - 0x10
++}
++
++func (b ibexpeak) NeedRouteGPIOManually() {
++	b.node.Comment += ", FIXME: set gpiX_routing for EC support"
++}
++
++func (b ibexpeak) Scan(ctx Context, addr PCIDevData) {
++
++	SouthBridge = &b
++
++	inteltool := ctx.InfoSource.GetInteltool()
++	GPIO(ctx, inteltool)
++
++	KconfigBool["SOUTHBRIDGE_INTEL_IBEXPEAK"] = true
++	KconfigInt["USBDEBUG_HCD_INDEX"] = 2
++	KconfigComment["USBDEBUG_HCD_INDEX"] = "FIXME: check this"
++
++	ich9GetFlashSize(ctx)
++
++	cur := DevTreeNode{
++		Chip:    "southbridge/intel/ibexpeak",
++		Comment: "Intel Series 5 Ibex Peak PCH",
++
++		Registers: map[string]string{
++			"sata_interface_speed_support": "0x3",
++			"gen1_dec":                     FormatHexLE32(PCIMap[PCIAddr{Bus: 0, Dev: 0x1f, Func: 0}].ConfigDump[0x84:0x88]),
++			"gen2_dec":                     FormatHexLE32(PCIMap[PCIAddr{Bus: 0, Dev: 0x1f, Func: 0}].ConfigDump[0x88:0x8c]),
++			"gen3_dec":                     FormatHexLE32(PCIMap[PCIAddr{Bus: 0, Dev: 0x1f, Func: 0}].ConfigDump[0x8c:0x90]),
++			"gen4_dec":                     FormatHexLE32(PCIMap[PCIAddr{Bus: 0, Dev: 0x1f, Func: 0}].ConfigDump[0x90:0x94]),
++			"pcie_port_coalesce":           "1",
++
++			"sata_port_map": fmt.Sprintf("0x%x", PCIMap[PCIAddr{Bus: 0, Dev: 0x1f, Func: 2}].ConfigDump[0x92]&0x3f),
++
++			"spi_uvscc":         fmt.Sprintf("0x%x", inteltool.RCBA[0x38c8]),
++			"spi_lvscc":         fmt.Sprintf("0x%x", inteltool.RCBA[0x38c4]&^(1<<23)),
++		},
++		PCISlots: []PCISlot{
++			PCISlot{PCIAddr: PCIAddr{Dev: 0x16, Func: 0}, writeEmpty: true, additionalComment: "mei1"},
++			PCISlot{PCIAddr: PCIAddr{Dev: 0x16, Func: 1}, writeEmpty: true, additionalComment: "mei2"},
++			PCISlot{PCIAddr: PCIAddr{Dev: 0x16, Func: 2}, writeEmpty: true, additionalComment: "me_ide_r"},
++			PCISlot{PCIAddr: PCIAddr{Dev: 0x16, Func: 3}, writeEmpty: true, additionalComment: "me_kt"},
++			PCISlot{PCIAddr: PCIAddr{Dev: 0x19, Func: 0}, writeEmpty: true, additionalComment: "gbe"},
++			PCISlot{PCIAddr: PCIAddr{Dev: 0x1a, Func: 0}, writeEmpty: true, additionalComment: "ehci2"},
++			PCISlot{PCIAddr: PCIAddr{Dev: 0x1b, Func: 0}, writeEmpty: true, additionalComment: "hda"},
++			PCISlot{PCIAddr: PCIAddr{Dev: 0x1c, Func: 0}, writeEmpty: true, additionalComment: "pcie_rp1"},
++			PCISlot{PCIAddr: PCIAddr{Dev: 0x1c, Func: 1}, writeEmpty: true, additionalComment: "pcie_rp2"},
++			PCISlot{PCIAddr: PCIAddr{Dev: 0x1c, Func: 2}, writeEmpty: true, additionalComment: "pcie_rp3"},
++			PCISlot{PCIAddr: PCIAddr{Dev: 0x1c, Func: 3}, writeEmpty: true, additionalComment: "pcie_rp4"},
++			PCISlot{PCIAddr: PCIAddr{Dev: 0x1c, Func: 4}, writeEmpty: true, additionalComment: "pcie_rp5"},
++			PCISlot{PCIAddr: PCIAddr{Dev: 0x1c, Func: 5}, writeEmpty: true, additionalComment: "pcie_rp6"},
++			PCISlot{PCIAddr: PCIAddr{Dev: 0x1c, Func: 6}, writeEmpty: true, additionalComment: "pcie_rp7"},
++			PCISlot{PCIAddr: PCIAddr{Dev: 0x1c, Func: 7}, writeEmpty: true, additionalComment: "pcie_rp8"},
++			PCISlot{PCIAddr: PCIAddr{Dev: 0x1d, Func: 0}, writeEmpty: true, additionalComment: "ehci1"},
++			PCISlot{PCIAddr: PCIAddr{Dev: 0x1e, Func: 0}, writeEmpty: true, additionalComment: "pci_bridge"},
++			PCISlot{PCIAddr: PCIAddr{Dev: 0x1f, Func: 0}, writeEmpty: true, additionalComment: "lpc"},
++			PCISlot{PCIAddr: PCIAddr{Dev: 0x1f, Func: 2}, writeEmpty: true, additionalComment: "sata1"},
++			PCISlot{PCIAddr: PCIAddr{Dev: 0x1f, Func: 3}, writeEmpty: true, additionalComment: "smbus"},
++			PCISlot{PCIAddr: PCIAddr{Dev: 0x1f, Func: 5}, writeEmpty: true, additionalComment: "sata2"},
++			PCISlot{PCIAddr: PCIAddr{Dev: 0x1f, Func: 6}, writeEmpty: true, additionalComment: "thermal"},
++		},
++	}
++	b.node = &cur
++}
++
++func init() {
++	for _, id := range []uint16{
++		0x3b02, 0x3b03, 0x3b06, 0x3b07,
++		0x3b08, 0x3b09, 0x3b0a, 0x3b0b,
++		0x3b0f, 0x3b12, 0x3b14, 0x3b16,
++	} {
++		RegisterPCI(0x8086, uint16(id), ibexpeak{})
++	}
++
++	/* PCIe bridge */
++	for _, id := range []uint16{
++		0x3b42, 0x3b44, 0x3b46, 0x3b48,
++		0x3b4a, 0x3b4c, 0x3b4e, 0x3b50,
++	} {
++		RegisterPCI(0x8086, id, GenericPCI{})
++	}
++
++	/* SMBus controller  */
++	RegisterPCI(0x8086, 0x3b30, GenericPCI{MissingParent: "smbus"})
++
++	/* SATA TODO */
++	for _, id := range []uint16{
++		0x1c00, 0x1c01, 0x1c02, 0x1c03,
++		0x1e00, 0x1e01, 0x1e02, 0x1e03,
++	} {
++		RegisterPCI(0x8086, id, GenericPCI{})
++	}
++
++	/* EHCI */
++	RegisterPCI(0x8086, 0x3b34, GenericPCI{})
++	RegisterPCI(0x8086, 0x3b3c, GenericPCI{})
++
++	/* ME and children */
++	for _, id := range []uint16{
++		0x3b64, 0x3b65, 0x3b66, 0x3b67,
++	} {
++		RegisterPCI(0x8086, id, GenericPCI{})
++	}
++
++	/* Ethernet */
++	RegisterPCI(0x8086, 0x3b41, GenericPCI{})
++
++}
+diff --git a/util/autoport/ironlake.go b/util/autoport/ironlake.go
+new file mode 100644
+index 0000000000..5f8e4916e6
+--- /dev/null
++++ b/util/autoport/ironlake.go
+@@ -0,0 +1,65 @@
++package main
++
++import "fmt"
++
++type ironlakemc struct {
++}
++
++func (i ironlakemc) Scan(ctx Context, addr PCIDevData) {
++	inteltool := ctx.InfoSource.GetInteltool()
++
++	DevTree = DevTreeNode{
++		Chip:          "northbridge/intel/ironlake",
++		MissingParent: "northbridge",
++		Comment:       "FIXME: GPU registers may not always apply.",
++		Registers: map[string]string{
++			"gpu_dp_b_hotplug":                    FormatInt32((inteltool.IGD[0xc4030] >> 2) & 7),
++			"gpu_dp_c_hotplug":                    FormatInt32((inteltool.IGD[0xc4030] >> 10) & 7),
++			"gpu_dp_d_hotplug":                    FormatInt32((inteltool.IGD[0xc4030] >> 18) & 7),
++			"gpu_panel_port_select":               FormatInt32((inteltool.IGD[0xc7208] >> 30) & 3),
++			"gpu_panel_power_up_delay":            FormatInt32((inteltool.IGD[0xc7208] >> 16) & 0x1fff),
++			"gpu_panel_power_backlight_on_delay":  FormatInt32(inteltool.IGD[0xc7208] & 0x1fff),
++			"gpu_panel_power_down_delay":          FormatInt32((inteltool.IGD[0xc720c] >> 16) & 0x1fff),
++			"gpu_panel_power_backlight_off_delay": FormatInt32(inteltool.IGD[0xc720c] & 0x1fff),
++			"gpu_panel_power_cycle_delay":         FormatInt32(inteltool.IGD[0xc7210] & 0xff),
++			"gpu_cpu_backlight":                   FormatHex32(inteltool.IGD[0x48254]),
++			"gpu_pch_backlight":                   FormatHex32((inteltool.IGD[0xc8254] >> 16) * 0x10001),
++			"gfx": fmt.Sprintf("GMA_STATIC_DISPLAYS(%d)", (inteltool.IGD[0xc6200] >> 12) & 1),
++		},
++		Children: []DevTreeNode{
++			{
++				Chip:          "domain",
++				Dev:           0,
++				PCIController: true,
++				ChildPCIBus:   0,
++				PCISlots: []PCISlot{
++					PCISlot{PCIAddr: PCIAddr{Dev: 0x0, Func: 0}, writeEmpty: true, additionalComment: "host_bridge"},
++					PCISlot{PCIAddr: PCIAddr{Dev: 0x1, Func: 0}, writeEmpty: true, additionalComment: "peg10"},
++					PCISlot{PCIAddr: PCIAddr{Dev: 0x2, Func: 0}, writeEmpty: true, additionalComment: "igd"},
++				},
++			},
++		},
++	}
++
++	PutPCIDev(addr, "")
++
++	/* FIXME:XX some configs are unsupported.  */
++	KconfigBool["NORTHBRIDGE_INTEL_IRONLAKE"] = true
++	KconfigBool["INTEL_INT15"] = true
++	KconfigBool["HAVE_ACPI_TABLES"] = true
++	KconfigBool["HAVE_ACPI_RESUME"] = true
++}
++
++func init() {
++	/* Host Bridge */
++	RegisterPCI(0x8086, 0x0040, ironlakemc{})
++	RegisterPCI(0x8086, 0x0044, ironlakemc{})
++
++	/* PCIe bridge */
++	RegisterPCI(0x8086, 0x41, GenericPCI{})
++	RegisterPCI(0x8086, 0x45, GenericPCI{})
++
++	/* iGPU */
++	RegisterPCI(0x8086, 0x0042, GenericVGA{GenericPCI{}})
++	RegisterPCI(0x8086, 0x0046, GenericVGA{GenericPCI{}})
++}
+-- 
+2.51.0
+

@@ -1,0 +1,12 @@
+# Local-only archives (copyrighted, regenerable, or large) — see README layout
+bios/
+extracted/
+schematics/
+testimg/images/
+testimg/flash-roms/*.rom
+
+# Generated EC disassembly listing (regenerate with tools/ec2elf.py + arc-elf32 binutils)
+analysis/ec-e6510a10.s
+
+__pycache__/
+*.pyc

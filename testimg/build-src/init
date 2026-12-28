@@ -1,0 +1,191 @@
+#!/bin/busybox sh
+# E6x10 test image init. Read-only towards the machine: never writes SPI flash,
+# RTC/CMOS, EC settings or fan control. Only writes to the boot stick (label E6X10TEST).
+/bin/busybox --install -s /bin
+export PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t devtmpfs dev /dev
+mount -t debugfs none /sys/kernel/debug 2>/dev/null
+mkdir -p /dev/pts /tmp /mnt/stick; mount -t devpts devpts /dev/pts
+exec </dev/console >/dev/console 2>&1
+echo 0 > /proc/sys/kernel/printk_ratelimit 2>/dev/null
+
+MODE=$(sed -n 's/.*e6x10\.mode=\([a-z0-9_-]*\).*/\1/p' /proc/cmdline); MODE=${MODE:-dump}
+# Booted by coreboot (TSR run came back via SeaBIOS)? -> always collect post-TSR telemetry
+grep -qi coreboot /sys/class/dmi/id/bios_vendor 2>/dev/null && MODE=posttsr
+echo "=== E6x10 test image, mode: $MODE ==="
+
+# coldplug: load drivers for present hardware (blacklist comes from kernel cmdline)
+for i in 1 2; do find /sys/devices -name modalias -exec cat {} + 2>/dev/null | sort -u | xargs modprobe -qa 2>/dev/null; sleep 2; done
+modprobe -qa usb-storage uas sd_mod vfat nls_cp437 nls_iso8859-1 nls_utf8 ext4
+
+# find the stick (FAT label E6X10TEST), wait for USB
+for i in $(seq 1 30); do
+  DEV=""; for d in /dev/sd[a-z][0-9] /dev/mmcblk[0-9]p[0-9]; do [ -b "$d" ] && blkid "$d" 2>/dev/null | grep -q 'LABEL="E6X10TEST"' && DEV=$d && break; done
+  [ -n "$DEV" ] && break; sleep 1
+done
+if [ -z "$DEV" ] || ! mount -t vfat -o rw,flush "$DEV" /mnt/stick; then
+  echo "!!! boot stick E6X10TEST not found - no telemetry. Dropping to shell."; exec sh
+fi
+N=$(ls -d /mnt/stick/TELEMETRY/[0-9]* 2>/dev/null | wc -l); N=$(printf %04d $((N+1)))
+T=/mnt/stick/TELEMETRY/$N-$MODE; mkdir -p $T; cd $T
+echo "telemetry -> TELEMETRY/$N-$MODE"
+{ echo "mode=$MODE"; echo "image=$(cat /etc/e6x10-version 2>/dev/null)"; echo "start_rtc=$(date -u +%FT%TZ)"
+  echo "cmdline=$(cat /proc/cmdline)"; } > run.txt; sync
+
+STEPS=$T/steps.tsv
+step() { # step <name> <cmd...>   (output -> <name>.txt; START synced before running)
+  n=$1; shift; printf 'START\t%s\t%s\n' "$n" "$(cut -d' ' -f1 /proc/uptime)" >> $STEPS; sync
+  echo ">>> $n"
+  "$@" > "$n.txt" 2>&1; rc=$?
+  printf 'END\t%s\t%s\trc=%s\n' "$n" "$(cut -d' ' -f1 /proc/uptime)" "$rc" >> $STEPS; sync
+}
+sh_step() { n=$1; shift; step "$n" sh -c "$*"; }
+copytree() { mkdir -p "$2"; (cd "$1" 2>/dev/null && find . -type f -size -2M 2>/dev/null | while read f; do mkdir -p "$2/$(dirname "$f")"; cat "$f" > "$2/$f" 2>/dev/null; done); }
+
+base() {
+  sh_step meta 'uname -a; cat /proc/cmdline; echo; cat /proc/cpuinfo; cat /proc/meminfo; echo; cat /proc/iomem; echo; cat /proc/ioports; cat /proc/interrupts; lsmod'
+  sh_step dmesg-early 'dmesg'
+  step dmidecode dmidecode
+  sh_step lspci 'lspci -nn; echo; lspci -t; echo; lspci -nnvvvxxxx'
+  sh_step usb 'for d in /sys/bus/usb/devices/*; do [ -f $d/idVendor ] && echo "$(basename $d) $(cat $d/idVendor):$(cat $d/idProduct) $(cat $d/product 2>/dev/null)"; done'
+}
+
+dump() {
+  base
+  step acpidump acpidump; copytree /sys/firmware/acpi/tables acpi-tables
+  # graphics / panel (settles eDP vs LVDS): i915 VBT + display state
+  sh_step i915 'for f in i915_vbt i915_display_info i915_edp_psr_status i915_panel_timings i915_opregion; do for d in /sys/kernel/debug/dri/*/; do [ -e $d$f ] && { echo "== $d$f"; cat $d$f; }; done; done; for c in /sys/class/drm/card*-*; do echo "== $c status=$(cat $c/status) enabled=$(cat $c/enabled 2>/dev/null)"; done; dmesg | grep -iE "i915|drm|edp|lvds|panel"'
+  for d in /sys/kernel/debug/dri/*/; do [ -e ${d}i915_vbt ] && cat ${d}i915_vbt > vbt-running.bin; done
+  for c in /sys/class/drm/card*-*; do [ -s $c/edid ] && cat $c/edid > edid-$(basename $c).bin; done
+  # audio codecs
+  sh_step hda 'for f in /proc/asound/card*/codec#*; do echo "== $f"; cat $f; done; for f in /sys/class/sound/hw*/init_pin_configs; do echo "== $f"; cat $f; done'
+  # sensors / thermal snapshot
+  sh_step sensors 'sensors; for z in /sys/class/thermal/thermal_zone*; do echo "$z $(cat $z/type) $(cat $z/temp)"; done; for h in /sys/class/hwmon/hwmon*; do echo "== $h $(cat $h/name)"; grep -H . $h/*_input $h/*_label 2>/dev/null; done'
+  # SPD (read-only byte reads of DIMM EEPROMs 0x50-0x57 on the PCH SMBus)
+  modprobe -q i2c-dev
+  sh_step spd 'for b in /sys/bus/i2c/devices/i2c-*; do echo "== $b $(cat $b/name)"; done; B=$(for b in /sys/bus/i2c/devices/i2c-*; do grep -q I801 $b/name && basename $b | cut -d- -f2; done | head -1); echo "i801 bus=$B"; [ -n "$B" ] && for a in 50 51 52 53 54 55 56 57; do echo "== 0x$a"; i2cdump -y $B 0x$a b; done'
+  # chipset registers (MCHBAR timings = Dell MRC result, for raminit dry-run comparison)
+  for o in g r m e d P M s; do step inteltool-$o inteltool -$o; done
+  step intelmetool intelmetool -m
+  step ectool ectool -pd
+  sh_step ec-debugfs 'for f in /sys/kernel/debug/ec/ec*/io; do echo "== $f"; xxd $f || od -Ax -tx1 $f; done'
+  # flash read (never written). Full read may fail on locked ME region -> per-region fallback.
+  sh_step flashrom-probe 'flashrom -p internal -V --flash-size'
+  step flashrom-read flashrom -p internal -r flash-full.bin
+  [ -s flash-full.bin ] || step flashrom-read-regions flashrom -p internal --ifd -i fd -i bios -i gbe -r flash-regions.bin
+  sh_step flash-sha 'sha256sum flash-*.bin'
+  # autoport logs + generated port (names as autoport expects)
+  mkdir -p autoport-logs
+  sh_step ap-collect 'cd autoport-logs; lspci -nnvvvxxxx > lspci.log; dmidecode > dmidecode.log; acpidump > acpidump.log; inteltool -a > inteltool.log 2>&1; ectool -pd > ectool.log 2>&1; cat /proc/cpuinfo > cpuinfo.log; cat /proc/ioports > ioports.log; for i in /sys/class/input/input*; do cat $i/id/bustype; done > input_bustypes.log; for c in /sys/class/sound/card*; do grep -q "^PCH$" $c/id 2>/dev/null || continue; n=$(basename $c); for h in /sys/class/sound/$n/device/sound/$n/hw* /sys/class/sound/hw${n#card}*; do [ -e $h/init_pin_configs ] && cat $h/init_pin_configs > pin_$(basename $h); done; for f in /proc/asound/$n/codec#*; do cat "$f" > "$(basename "$f")"; done; done; true'
+  dmesg > dmesg-late.txt; sync
+  # riskier probes last
+  sh_step superiotool 'superiotool -ade > autoport-logs/superiotool.log 2>&1; cat autoport-logs/superiotool.log'
+  sh_step autoport 'mkdir -p autoport-out/src/mainboard; autoport --input_log=autoport-logs --coreboot_dir=autoport-out; find autoport-out -type f'
+  step inteltool-f inteltool -f
+}
+
+thermal() {
+  base
+  modprobe -q coretemp; modprobe -q dell-smm-hwmon || modprobe -q dell-smm-hwmon ignore_dmi=1
+  sleep 2
+  hdr="t"; for h in /sys/class/hwmon/hwmon*; do nm=$(cat $h/name); for f in $h/temp*_input $h/fan*_input; do [ -e $f ] && hdr="$hdr,$nm:$(basename $f _input)"; done; done
+  for z in /sys/class/thermal/thermal_zone*; do hdr="$hdr,tz:$(cat $z/type)"; done; hdr="$hdr,freq0,phase"
+  echo "$hdr" > thermal.csv
+  sample() { l="$(cut -d' ' -f1 /proc/uptime)"; for h in /sys/class/hwmon/hwmon*; do for f in $h/temp*_input $h/fan*_input; do [ -e $f ] && l="$l,$(cat $f 2>/dev/null)"; done; done
+    for z in /sys/class/thermal/thermal_zone*; do l="$l,$(cat $z/temp)"; done
+    echo "$l,$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq 2>/dev/null),$1" >> thermal.csv; }
+  maxc() { m=0; for h in /sys/class/hwmon/hwmon*; do [ "$(cat $h/name)" = coretemp ] || continue; for f in $h/temp*_input; do v=$(cat $f); [ $v -gt $m ] && m=$v; done; done; echo $m; }
+  printf 'START\tthermal\t%s\n' "$(cut -d' ' -f1 /proc/uptime)" >> $STEPS; sync
+  for i in $(seq 60); do sample idle; sleep 1; done; sync
+  stress-ng --cpu 0 --timeout 300s >stress.txt 2>&1 & S=$!
+  i=0; while kill -0 $S 2>/dev/null; do sample stress; i=$((i+1)); [ $((i%10)) = 0 ] && sync
+    m=$(maxc); [ "$m" -ge 95000 ] && { echo "ABORT core temp $m" >> run.txt; kill $S; }
+    echo -ne "\rstress ${i}s  maxcore=$((m/1000))C   "; sleep 1; done
+  for i in $(seq 120); do sample cooldown; sleep 1; done
+  printf 'END\tthermal\t%s\trc=0\n' "$(cut -d' ' -f1 /proc/uptime)" >> $STEPS; sync
+  dmesg > dmesg-late.txt
+}
+
+posttsr() {
+  base
+  sh_step cbmem 'cbmem -c; echo; cbmem -t; echo; cbmem -l'
+  sh_step cbmem-console 'cbmem -1'
+  step acpidump acpidump; copytree /sys/firmware/acpi/tables acpi-tables
+  sh_step i915 'for d in /sys/kernel/debug/dri/*/; do cat ${d}i915_display_info 2>/dev/null; done; for c in /sys/class/drm/card*-*; do echo "== $c $(cat $c/status)"; done; dmesg | grep -iE "i915|drm|edp|lvds|panel"'
+  sh_step sensors 'sensors; for z in /sys/class/thermal/thermal_zone*; do echo "$z $(cat $z/type) $(cat $z/temp)"; done'
+  sh_step hda 'for f in /proc/asound/card*/codec#*; do echo "== $f"; cat $f; done'
+  for o in g r; do step inteltool-$o inteltool -$o; done
+  step ectool ectool -pd
+  dmesg > dmesg-late.txt
+}
+
+# ---------------- flash tools (only reachable from the e6x10-flashtools image menu) ----------------
+SERIAL=$(cat /sys/class/dmi/id/product_serial 2>/dev/null | tr -cd 'A-Za-z0-9'); SERIAL=${SERIAL:-noserial}
+PRODUCT=$(cat /sys/class/dmi/id/product_name 2>/dev/null)
+ask() { printf '\n%s\nType exactly "%s" to continue, anything else aborts: ' "$1" "$2"; read a; [ "$a" = "$2" ]; }
+chipsize() { flashrom -p internal --flash-size 2>/dev/null | tail -1 | tr -cd 0-9; }
+backup() {
+  base; B=/mnt/stick/BACKUP/$SERIAL; mkdir -p $B
+  sh_step flashrom-probe 'flashrom -p internal -V --flash-size'
+  for i in 1 2; do step flashrom-read-$i flashrom -p internal -r $B/read$i.bin; done
+  if [ ! -s $B/read1.bin ] || ! cmp -s $B/read1.bin $B/read2.bin; then
+    for i in 1 2; do step flashrom-regions-$i flashrom -p internal --ifd -i fd -i bios -i gbe -r $B/regions$i.bin; done
+    cmp -s $B/regions1.bin $B/regions2.bin && mv $B/regions1.bin $B/backup.bin && echo "regions" > $B/kind.txt
+  else mv $B/read1.bin $B/backup.bin; echo "full" > $B/kind.txt; fi
+  rm -f $B/read*.bin $B/regions*.bin
+  if [ -s $B/backup.bin ]; then (cd $B && sha256sum backup.bin > backup.sha256); echo "$PRODUCT $(date -u +%FT%TZ)" > $B/info.txt
+     cp $B/backup.sha256 $B/kind.txt .; echo "BACKUP OK ($(cat $B/kind.txt)) -> BACKUP/$SERIAL/backup.bin"
+  else echo "!!! BACKUP FAILED - two reads did not match. Do not flash."; fi
+  step dell-flash-unlock-status sh -c 'echo "(status only: not run)"; flashrom -p internal --ifd -i bios -r /dev/null -V 2>&1 | grep -iE "write|protect|lock|FLOCKDN|WP|PR[0-4]" | head -40'
+}
+unlock() {
+  base; echo "dell-flash-unlock talks to the EC (ports 0x910/0x911). First run: sets Flash Descriptor Override,"
+  echo "then the machine must be SHUT DOWN (not rebooted) and booted again into 'unlock' to confirm."
+  ask "Run dell-flash-unlock now?" "UNLOCK" || { echo aborted; return; }
+  step dell-flash-unlock dell-flash-unlock; cat dell-flash-unlock.txt
+  echo "Shutting down in 20 s (FDO needs a cold boot)."; sleep 20
+}
+preflash() { # preflash <image> <what> -> sets OK
+  OK=""; I=$1
+  [ -s "$I" ] || { echo "missing $I"; return; }
+  B=/mnt/stick/BACKUP/$SERIAL
+  [ -s $B/backup.bin ] && (cd $B && sha256sum -c backup.sha256 >/dev/null) || { echo "No verified backup of THIS machine ($SERIAL) on the stick. Run 'backup' first."; return; }
+  CS=$(chipsize); IS=$(stat -c %s "$I")
+  echo "chip size: $CS bytes, image size: $IS bytes"
+  [ -n "$CS" ] && [ "$CS" = "$IS" ] || { echo "Image size does not match the flash chip(s). Refusing."; return; }
+  OK=1
+}
+flashcb() {
+  base; case "$PRODUCT" in *E6510*) BD=e6510;; *E6410*) BD=e6410;; *) echo "unsupported model '$PRODUCT'"; return;; esac
+  I=/mnt/stick/coreboot/flash-$BD.rom; preflash $I; [ -n "$OK" ] || return
+  echo "About to write coreboot (BIOS region only, descriptor/ME/GbE untouched) for $BD."
+  echo "Recovery if it does not boot: SPI clip + backup.bin (BACKUP/$SERIAL on this stick)."
+  ask "Flash coreboot to this $PRODUCT?" "FLASH $BD" || { echo aborted; return; }
+  step flash-coreboot flashrom -p internal --ifd -i bios -w $I; cat flash-coreboot.txt | tail -5
+}
+restore() {
+  base; B=/mnt/stick/BACKUP/$SERIAL; preflash $B/backup.bin; [ -n "$OK" ] || return
+  ask "Restore the saved stock BIOS region of $PRODUCT ($SERIAL)?" "RESTORE" || { echo aborted; return; }
+  step restore-stock flashrom -p internal --ifd -i bios -w $B/backup.bin; cat restore-stock.txt | tail -5
+}
+
+case "$MODE" in
+  backup) backup ;;
+  unlock) unlock ;;
+  flash) flashcb ;;
+  restore) restore ;;
+  dump) dump ;;
+  posttsr) posttsr ;;
+  thermal) thermal ;;
+  auto) base; cat > README-auto.txt <<EOT
+Booted by the stock BIOS. To run the TSR test pick "TSR: E6510" (or E6410) in the boot menu.
+coreboot then boots this stick again via SeaBIOS and this entry collects post-TSR telemetry.
+EOT
+     cat README-auto.txt ;;
+  shell) base; echo "shell mode; telemetry dir $T"; sh ;;
+  *) echo "unknown mode $MODE"; sh ;;
+esac
+
+echo "end_rtc=$(date -u +%FT%TZ)" >> run.txt; echo DONE > DONE; sync; cd /; umount /mnt/stick; sync
+echo; echo "=== $MODE finished. Telemetry in TELEMETRY/$N-$MODE on the stick. Powering off in 20 s ==="
+sleep 20; poweroff -f

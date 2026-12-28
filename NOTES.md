@@ -1,0 +1,94 @@
+# E6510 working notes (running log, newest at bottom)
+
+## 2026-12-14 — session 1 (Claude Code)
+
+- Created this dir from the claude.ai handoff artifact (README + tools; `SHA256SUMS.txt` → `bios-SHA256SUMS`).
+- Downloaded 10 BIOS exes from downloads.dell.com/bios/ (E6510/E6410 A05–A10, ~5.4 MB each); all sha256 OK.
+- Regenerated `extracted/{e6510a10,e6510a05,e6410a10}` with dellexe.py + pfs1.py. VBTs not carved (no tool for it yet).
+- Built arc-elf32 binutils 2.43 in scratchpad (needs `MAKEINFO=true`, `all-binutils` only; gprof unsupported). Deleted after.
+- Gotchas: `objdump -b binary -m arc` prints only `.word`; wrapping via objcopy lost contents until
+  `contents` flag added; e_flags must be 0x302 (ARC600). Replaced all that with `tools/ec2elf.py`.
+- EC = ARCompact LE, base 0, RAM 0x800000. ARC objdump prints load/store offsets in **decimal**; `add3 a,b,c` = b+(c<<3).
+- MEC1609 datasheet map partially matches (LPC LDN at FF_3000). Older chip uses 0x80-stride frames in places.
+- Found SMBus driver via debug-string xrefs (smb_xfer @0x1DA9C), address→port router @0x1D07C.
+- **Main result:** EC block-reads PCH SMLink1 thermal reporting (0x9A, cmd 0x40, 21 bytes) for CPU temp/energy →
+  ME-dependent. No PECI/PWM/TACH block use. Same in E6510 A05 and E6410 A10. Details: `analysis/EC-FINDINGS.md`.
+- Next: fan output path (BC-Link companion @F0_1480), failure path when 0x9A read fails (@0xEEBA), cpu_ok / DRAM reset GPIO.
+
+## 2026-12-14 — to-do list moved to beads
+- `bd init -p e65` in this dir (no git → no sync). 10 issues filed; `bd ready` shows 7 unblocked.
+- Order: e65-fbi (EC failure path when 0x9A read fails) → e65-7of (fan output / BC-Link) → e65-th5 (ME whitelist test plan, blocked on fbi).
+- Port work (e65-ch7) blocked on hardware logs (e65-4e1); panel check (e65-nqb) blocked on VBT carving (e65-kl3).
+
+## 2026-12-14 — dry work (no hardware available)
+- e65-fbi DONE: on PCH-read failure EC zeroes data, no validity check → CPU reads 0 °C → fan min, no EC
+  throttle/shutdown from CPU temp. Neutered ME = unsafe. Details in analysis/EC-FINDINGS.md.
+- e65-7of DONE: fan = EMC21xx-style RPM controller on BC-Link ch 0xF01480; host mailbox fan levels
+  (0/2500/4900 RPM/custom/auto) @0x13300 — possible workaround path.
+- Helper for range/xref dumps: small python over analysis/ec-e6510a10.s (no binutils needed).
+- e65-0mx DONE: mailbox @0x910/0x911, ~150 cmds, all coreboot mec5035 cmds present; 0x2E fan cmd subcodes documented.
+- e65-kl3 DONE: tools/vbt.py carves VBT + lists child devices; .vbt files written next to each VBIOS entry.
+- e65-nqb DONE (from VBT): internal panel is LVDS (0x1022) in all VBTs; ext DP-B/C (+DP-D on E6510). See analysis/VBT-FINDINGS.md. **→ CORRECTED later: likely eDP on port A (see VBT-FINDINGS.md).**
+- e65-c60 PARKED: A11–A17 not on downloads/ftp/dl.dell.com legacy /bios/ paths. Dell forums: E6510 at ≤A10
+  **must flash A11 before later revs** ("You must upgrade to A11 before flashing to this BIOS") → A11 likely changes
+  flash layout/EC/ME/descriptor; worth getting. Needs the JS Dell support page (driver IDs) — not done.
+- e65-th5 DONE (dry): analysis/ME-PLAN.md — QST/ICC in NFTP, TDT/KERNEL in FTPR; 5 configs ranked; found
+  EC cmd 0xFA sub 4 disables EC auto fan → host-side governor via 0x2E is a ME-free fallback.
+- e65-idv PARTIAL: CPU_OK = clears pending bit 3 of 0x800002, disarms EC power-on watchdog; GPIO name table
+  decoded. DRAM reset gate needs schematics/hardware → left open.
+- Remaining open: e65-c60 (A11+ packages, needs Dell support page), e65-idv DRAM gate part, hardware issues
+  e65-4e1, e65-z5l, port e65-ch7 (blocked on hardware).
+
+## 2026-12-14 — later BIOS packages (via workstation Chrome, Dell support "Drivers & Downloads", keyword BIOS)
+- Dell lists only the latest + a couple of old ones. Got:
+  - `bios/Latitude_E6510_A17.exe` ← dl.dell.com/FOLDER04330177M/1/
+  - `bios/Latitude_E6410_E6410ATG_A17.exe` ← dl.dell.com/FOLDER04330071M/1/
+  - `bios/E6410P02.exe` ← dl.dell.com/bios/ (pre-release, EC dated 03/01/10, ME 6.0.4.1205)
+  Hashes appended to bios/SHA256SUMS (+ bios-SHA256SUMS). A08, A11–A16 not on dl.dell.com/bios/ (both models).
+- Extracted to `extracted/{e6510a17,e6410a17,e6410p02}`.
+- **EC firmware A17 == A10 byte-identical** (both models). A17 changes: BIOS 10.17, ME **6.2.61.3535** (same
+  module set, QST still in NFTP), Intel VBIOS 33.28. So the "must flash A11 first" gate is BIOS/ME-update
+  related, not EC. → use A17's ME 6.2.61.3535 as the stock-ME baseline in ME-PLAN config 1.
+- PCH thermal block read (0x9A/0x40) present in every EC incl. P02 → dependency is by design since launch.
+
+## 2026-12-14 — Wayback CDX recovers the missing releases
+- CDX query: `web.archive.org/cdx/search/cdx?url=downloads.dell.com/FOLDER&matchType=prefix&filter=original:.*(E6510%7CE6410).*(exe%7CEXE)&collapse=original`
+  (IA was intermittently "Temporarily Offline" — retry loop needed; unencoded `|` in the regex made curl fail).
+- Found **A11–A16 for both models** (FOLDER00179654M/E6410A11 … FOLDER01891553M/E6510A16), plus /bios/ A01, A03, A04, E6510P02.
+  Still missing anywhere: **A08** (both). IA item `e-6510-p-02` / `drivers-dell-e-6510.7z` exist but weren't needed.
+- Download: Dell live server first, fallback `web.archive.org/web/<ts>id_/<url>` (raw bytes).
+- Got A01/A03/A04/A11–A16/P02 for both models (all live on Dell FOLDER URLs found via Wayback CDX). Table: analysis/RELEASES.md.
+
+## 2026-12-14 — coreboot board port: build-tested (no hardware)
+- Build tree in ~/e6510-build (coreboot Makefile refuses paths with spaces); deleted afterwards.
+  bison/flex/acpica unpacked from .debs into the build tree (no system install). crossgcc-i386 built there.
+- Base coreboot main 7d7dde85f0 (2026-12-14) + Gerrit 76205 ps4 + 90587 ps1: both cherry-pick cleanly.
+- Control: lenovo/t410 builds fine on same tree → failures are E6410-specific.
+- E6410 WIP failed (= Jenkins failure): iasl "PPCM does not exist" — DSDT lacked bd82x6x globalnvs.asl.
+  Then duplicate \XHCI ("TBD: Remove") and missing AZALIA_USE_LEGACY_VERB_TABLE. Fixed all three.
+- Restructured to `dell/ironlake_latitude` + variants e6410/e6510 (snb_ivb_latitude pattern). E6510: SSID 1028:040b,
+  VBT from E6510 A17 VBIOS 06 (BDB 163, same generation as WIP's data.vbt). GPIO/HDA copied from E6410 (unverified).
+- Both variants build (NO_GFX_INIT, no payload; libgfxinit untested — no GNAT). Patches + logs: `coreboot-patches/`.
+- WIP port configures panel as eDP on DP-A (from real dumps) → corrected my VBT "LVDS" verdict.
+- Remaining for a bootable port: real GPIO/HDA/SPD/IFD values from hardware (autoport, e65-4e1), DRAM reset gate,
+  libgfxinit build with GNAT, payload.
+
+## 2026-12-14 — bootable test images (testimg/)
+- Alpine 3.21 (linux-lts 6.12) rootless build via apk.static + unshare chroots; coreboot utils built static (musl; own static libpci).
+- Images: dump / thermal / tsr (same menu, different default). Telemetry → stick TELEMETRY/; readback.sh → telemetry/.
+- QEMU-validated: dump end-to-end; TSR loop end-to-end with a qemu-q35 TSR build.
+- TSR mechanism: syslinux mboot.c32 loads Multiboot ELF (shim + offline-relocated ramstage rmodule + RAM copy of coreboot.rom);
+  coreboot patched (TSR_RAM_BOOT): CBFS from RAM, empty CBMEM, no CMOS/SPI writes, no SMM/SMI, VGA text console mirror; payload SeaBIOS;
+  Linux detects bios_vendor=coreboot → posttsr telemetry.
+- Dead ends: kexec (Alpine kernel has kexec_load_disabled=1 at boot; also x86_64 kexec-tools needs -c and no --args-none);
+  64 MiB RAM-CBFS with Linux payload (cbfstool XIP romstage assert). Paths with spaces break coreboot make.
+- 2026-12-15: added e6x10-flashtools image (backup default/unlock/flash/restore, guarded) + flash-roms/ (SeaBIOS+VBIOS+microcode). QEMU-checked guards only.
+
+## 2026-12-28 — session 2 (dry work, no hardware)
+- e65-nqb CLOSED (dry): full VBT sweep (80 ROMs / 32 releases) + build-string sweep + patch-VBT byte compares. Panel = eDP on DP-A (UMA); stock Dell VBT child INT_LFP/dvo4 is non-discriminating on BDB152–163 (entry05 strings say "port A for eDP" in all 32, entry07 "port D for eDP" in all 16). Patch 0003 E6510 data.vbt == carved Dell A17 VBT byte-identical; WIP 76205 data.vbt = stock BDB163 with 33 bytes patched (blocks 1/2/42). Hardware confirmation still via e65-4a3 dump (inteltool -g + EDID). Details: analysis/VBT-FINDINGS.md UPDATE 2026-12-28. Schematic check (Chrome → ManualMachine, E6510 LA-5573P full text): LCD is fed by a 2-lane eDP link (EDP_LANE0/1, MB_EDP_AUX±, DPD_GPU_EDP_HPD) — signaling confirmed; DP-A enum vs DPD_ net naming to be settled by inteltool -g PP_CONTROL in the e65-4a3 dump.
+- Retained in `schematics/` (local archive, like bios/): `Dell_E6510_LA-5573P_schematics.pdf` (70 pp, sha256 89f22430…, via manuals.plus mirror) and `Dell_E6410_LA-5471P_schematics.pdf` (58 pp, sha256 0fb27fb3…, also manuals.plus; E6410 LCD likewise EDP_LANE0/1). ManualMachine's own download needs login/points; manuals.plus served both without an account, so no throwaway account was needed. Discrete LA-5472P: no mirror found, not fetched.
+- 2026-12-28: took over github.com/pandruszkow-vibe/e6510 — this dir is now that repo (remote scaffold README replaced by the handoff README above; bios/, extracted/, schematics/, test-img ROMs/images and the EC listing stay local-only via .gitignore).
+- tools/vbt.py: fixed enum labels vs Linux intel_vbt_defs.h (DP 0x68C6 / DP_DUAL_MODE 0x60D6 were swapped; PORTS was off-by-one below DP-B, missing HDMI-A; added pre-BDB155 legacy warning).
+- Quality gates: bios/, testimg/images/, testimg/flash-roms/ SHA256SUMS all verify clean.
+- README.md refreshed (release coverage A01–A17 except A08, extracted/ = 32 dirs, testimg/ in layout, next-step statuses).
+- Note: `bd` lives at ~/.local/bin/bd (not on PATH in non-login shells). This dir is not a git repo, so beads runs without sync and the AGENTS.md git-push landing step does not apply here.

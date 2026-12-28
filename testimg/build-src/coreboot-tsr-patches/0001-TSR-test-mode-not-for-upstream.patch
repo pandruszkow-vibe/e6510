@@ -1,0 +1,148 @@
+From 001de56f77763c37408de97033a35e3194fcbe26 Mon Sep 17 00:00:00 2001
+From: b <b@b>
+Date: Mon, 14 Dec 2026 18:26:25 +0000
+Subject: [PATCH 1/2] TSR test mode (not for upstream)
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+🖥️ ramstage entered via kexec on top of vendor firmware; CBFS from RAM copy, empty CBMEM, CMOS/SPI writes suppressed, VGA text console mirror.
+---
+ src/arch/x86/mmap_boot.c       |  4 ++++
+ src/console/Kconfig            | 16 ++++++++++++++++
+ src/console/console.c          | 22 ++++++++++++++++++++++
+ src/drivers/spi/spi_flash.c    |  4 ++++
+ src/include/pc80/mc146818rtc.h |  2 ++
+ src/lib/hardwaremain.c         |  3 ++-
+ 6 files changed, 50 insertions(+), 1 deletion(-)
+
+diff --git a/src/arch/x86/mmap_boot.c b/src/arch/x86/mmap_boot.c
+index 225bc8d1..809bba29 100644
+--- a/src/arch/x86/mmap_boot.c
++++ b/src/arch/x86/mmap_boot.c
+@@ -6,7 +6,11 @@
+ #include <arch/region.h>
+ 
+ /* The ROM is memory mapped just below 4GiB. Form a pointer for the base. */
++#if CONFIG(TSR_RAM_BOOT)
++#define rom_base ((void *)(uintptr_t)CONFIG_TSR_ROM_RAM_BASE)
++#else
+ #define rom_base ((void *)(uintptr_t)(0x100000000ULL-CONFIG_ROM_SIZE))
++#endif
+ 
+ static const struct mem_region_device boot_dev =
+ 	MEM_REGION_DEV_RO_INIT(rom_base, CONFIG_ROM_SIZE);
+diff --git a/src/console/Kconfig b/src/console/Kconfig
+index 0ab70032..fe89e092 100644
+--- a/src/console/Kconfig
++++ b/src/console/Kconfig
+@@ -277,6 +277,22 @@ config CONSOLE_NE2K_IO_PORT
+ 	  32 bytes of IO spaces will be used (and align on 32 bytes
+ 	  boundary, qemu needs broader align)
+ 
++config TSR_RAM_BOOT
++	bool "TSR test mode: ramstage started by kexec on top of vendor firmware"
++	default n
++	select NO_SMM
++	help
++	  Test-only. ramstage is entered from a running OS (kexec) after the vendor
++	  firmware did raminit. CBFS is read from a RAM copy at TSR_ROM_RAM_BASE,
++	  CBMEM is created empty, CMOS/RTC and SPI flash writes are suppressed and
++	  console output is mirrored to the VGA text buffer at 0xb8000.
++	  Never flash an image built with this option.
++
++config TSR_ROM_RAM_BASE
++	hex "RAM address of the coreboot image copy"
++	default 0x0c000000
++	depends on TSR_RAM_BOOT
++
+ config CONSOLE_CBMEM
+ 	bool "Send console output to a CBMEM buffer"
+ 	default y
+diff --git a/src/console/console.c b/src/console/console.c
+index bb9d3747..1c1faef5 100644
+--- a/src/console/console.c
++++ b/src/console/console.c
+@@ -32,8 +32,30 @@ void console_hw_init(void)
+ 	__simnow_console_init();
+ }
+ 
++#if CONFIG(TSR_RAM_BOOT) && ENV_RAMSTAGE
++static void __tsr_vga_tx_byte(unsigned char c)
++{
++	static int x, y;
++	volatile u16 *v = (volatile u16 *)0xb8000;
++	if (c == '\n' || x >= 80) { x = 0; y++; }
++	if (y >= 25) {
++		for (int i = 0; i < 80 * 24; i++)
++			v[i] = v[i + 80];
++		for (int i = 80 * 24; i < 80 * 25; i++)
++			v[i] = 0x0720;
++		y = 24;
++	}
++	if (c == '\n' || c == '\r')
++		return;
++	v[y * 80 + x++] = 0x0700 | c;
++}
++#else
++static inline void __tsr_vga_tx_byte(unsigned char c) {}
++#endif
++
+ void console_interactive_tx_byte(unsigned char byte, void *data_unused)
+ {
++	__tsr_vga_tx_byte(byte);
+ 	if (byte == '\n') {
+ 		/* Some consoles want newline conversion to keep terminals happy. */
+ 		__uart_tx_byte('\r');
+diff --git a/src/drivers/spi/spi_flash.c b/src/drivers/spi/spi_flash.c
+index 1943cd98..69033fcd 100644
+--- a/src/drivers/spi/spi_flash.c
++++ b/src/drivers/spi/spi_flash.c
+@@ -664,6 +664,8 @@ int spi_flash_write(const struct spi_flash *flash, u32 offset, size_t len,
+ {
+ 	int ret;
+ 
++	if (CONFIG(TSR_RAM_BOOT))
++		return -1;
+ 	if (spi_flash_volatile_group_begin(flash))
+ 		return -1;
+ 
+@@ -679,6 +681,8 @@ int spi_flash_erase(const struct spi_flash *flash, u32 offset, size_t len)
+ {
+ 	int ret;
+ 
++	if (CONFIG(TSR_RAM_BOOT))
++		return -1;
+ 	if (spi_flash_volatile_group_begin(flash))
+ 		return -1;
+ 
+diff --git a/src/include/pc80/mc146818rtc.h b/src/include/pc80/mc146818rtc.h
+index 701cc73a..5d7ef9cb 100644
+--- a/src/include/pc80/mc146818rtc.h
++++ b/src/include/pc80/mc146818rtc.h
+@@ -121,6 +121,8 @@ static inline unsigned char cmos_read(unsigned char addr)
+ 
+ static inline void cmos_write_inner(unsigned char val, unsigned char addr)
+ {
++	if (CONFIG(TSR_RAM_BOOT))
++		return;
+ 	int port = RTC_BASE_PORT_BANK0;
+ 	if (addr >= 128) {
+ 		port = RTC_BASE_PORT_BANK1;
+diff --git a/src/lib/hardwaremain.c b/src/lib/hardwaremain.c
+index 7e5d848a..b4006951 100644
+--- a/src/lib/hardwaremain.c
++++ b/src/lib/hardwaremain.c
+@@ -453,7 +453,8 @@ void main(void)
+ 	 * CBMEM needs to be recovered because timestamps, ACPI, etc rely on
+ 	 * the cbmem infrastructure being around. Explicitly recover it.
+ 	 */
+-	cbmem_initialize();
++	if (cbmem_initialize() && CONFIG(TSR_RAM_BOOT))
++		cbmem_initialize_empty();
+ 
+ 	timestamp_add_now(TS_RAMSTAGE_START);
+ 	post_code(POSTCODE_ENTRY_HARDWAREMAIN);
+-- 
+2.51.0
+

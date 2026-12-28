@@ -1,0 +1,118 @@
+# E6510 EC firmware (MEC50xx) — static analysis, 2026-12-14
+
+Image: `extracted/e6510a10/01_48f33d3e_AN10.10.0.0.data` (224 KiB). Full listing: `ec-e6510a10.s`.
+Reproduce: `tools/ec2elf.py` + arc-elf32 binutils 2.43 (build recipe in the tool's docstring).
+
+## CPU / layout
+- **ARCompact, little-endian, ARC600-class** (MEC50xx = ARC625D family). Disassembles cleanly at base 0.
+- Reset: sets SP from 0x800458, GP=0x800100, `j 0x6d0`. RAM at 0x800000+.
+- 0x00000–0x1FFFF main app; 0x20000+ second header (`040B 08/12/11 18221M`), flash-update/debug strings
+  (smb_xfer, acpi_init, "- EC FLASH UPDATE -") referenced from main code, so one linked image.
+- `0xF08C00` (written via `0xF08B20+224`) is a POST/checkpoint byte in the SMBus driver.
+
+## Peripheral map
+MEC1609 (public datasheet DS00002485A, same ARC625D lineage) map partly applies:
+LPC LDN at `FF_3000h` matches; EC-only window `F0_xxxx`. Observed blocks: `F0_1400/1480` (BC-Link master,
+heavily used — companion chip), `F0_1800`/`F0_1880` (SMBus controllers 0/1), `F0_C4xx–C7xx` (GPIO),
+`F0_C8xx/CCxx/CD00` (PCR, VBAT), `FF_0xxx` (8042/ACPI EC channels).
+**No access to the MEC1609 PECI block (F0_6400) nor PWM (F0_58xx) / TACH (F0_60xx)** — EC does not appear
+to speak PECI itself.
+
+## SMBus
+Driver at 0x1D07C–0x1DD70: PCF8584-style byte engine (0xC5 START, 0x45/0xC3 STOP).
+`smb_xfer(buf, wlen, rbuf, rlen)` @0x1DA9C, buf[0] = 8-bit slave address.
+Address→controller/port routing @0x1D07C (controller 0 = 0xF01800, port written at +0x28):
+
+| port | 8-bit addresses (7-bit) | likely device |
+|---|---|---|
+| 0 | 0x34, 0x48, 0x59, 0x72 | misc |
+| 1 | 0x18, 0x20, 0x58 (0x2C), 0x90 (0x48), 0xE0 (0x70) | dock / sensors / mux |
+| 2 | 0x16 (0x0B) | Smart Battery |
+| 3 | **0x9A (0x4D)** | **PCH SMLink1** |
+| 4 | 0xA4 (0x52) | EEPROM |
+| 6 | 0x12 (0x09) | Smart Battery Charger (cmds 0x14/0x15/0x3F seen) |
+| 7 | 0xD2 (0x69) | clock generator |
+| ctrl 1 (0xF01880) | 0x30 (0x18) | — |
+
+## KEY: CPU thermal input comes from the PCH (ME-dependent)
+@0xEE9C (state == 3, i.e. S0): **SMBus block read, slave 0x9A, command 0x40, 0x15 bytes** → buffer 0x8008A8.
+This is the Intel 5-series PCH *Thermal Reporting over SMLink1* block read (count + 20 bytes):
+- data[9] = sequence number (checked for change),
+- data[10..13] = 32-bit CPU energy counter, differenced over a 950–1050 ms window → CPU power (gp+55*2),
+- data[1..4] copied into the EC temperature table by the sensor dispatcher @0x1E628 (other sensors come via
+  BC-Link 0xF01480).
+
+On Ibex Peak this thermal reporting (PCH reading CPU temp over PECI, energy, PCH/DIMM temps) is produced
+by **ME firmware** (QST/thermal apps). Present in E6510 A05, E6510 A10 and E6410 A10 EC images.
+
+**Conclusion:** the EC almost certainly relies on ME-provided thermal data for CPU temperature → fan curve.
+A me_cleaner'd ME 6 (ROMP+BUP only) is expected to reproduce the Libreboot X201 fan failure on E6x10.
+Plan for full (or QST/thermal-whitelisted) ME. Not yet verified on hardware.
+
+## Open
+- (resolved below: fan path, failure behaviour, mailbox, CPU_OK)
+- `cpu_ok` / DRAM reset gate GPIO still to trace (GPIO block F0_C4xx–C7xx; strings PLTRST_DELAY#, nBKLGT_DET @0x14302/0x14338).
+
+## e65-fbi — what happens when the PCH thermal read fails (2026-12-14)
+- Read @0xEE9C runs only in power state gp-130 == 3 (S0). On SMBus error (`gp+100` set) it **memsets the
+  21-byte report buffer to 0** (@0xEEBA → memset 0x18A10). No retry counter, no "sensor invalid" flag.
+- Sensor dispatcher @0x1E584: per-sensor descriptor ptr at `0x800830[i]`, byte 1 = source type.
+  Types 0x15/0x16/0x17/0x18 copy PCH report bytes (data[1], data[3] gated on data[2] bit0, data[4], …)
+  into the temperature slot `0x800830+36+9*i`; other types read a register of the BC-Link fan/thermal chip.
+- Per-tick thermal task @0x1E6E4: read sensors → read chip regs 0x23/0x21/0x0E → zone calc @0x1EACC →
+  **fan = max(zone RPM requests)** @0x1E4F8 → throttle steps @0x1E7CC (hysteresis on desc+0x1C thresholds).
+- Fan floor in auto mode is 0 unless flag `0x800717`/config flag → 3600 RPM.
+- Critical shutdown @0x1E70C: temp ≥ descriptor limit (desc+35) for 3000 ms → shutdown event 0x48.
+- **No validity check anywhere.** A zeroed report reads as 0 °C for every PCH-sourced sensor (CPU/PCH/…).
+  → CPU zone requests minimum RPM, EC throttling and EC critical shutdown never trigger from CPU temp.
+  Fan only reacts to the non-PCH sensors (BC-Link chip diodes/thermistors). CPU's own PROCHOT/THERMTRIP
+  remain the only protection.
+- **Verdict:** with ME unable to serve thermal reporting, the E6x10 runs with fan at/near minimum under load
+  — consistent with the X201 me_cleaner failure. Neutered ME is *unsafe*, not merely loud. (Static analysis;
+  whether a cleaned ME NACKs or returns stale/zero data is untested — same outcome either way unless data is
+  stale-but-plausible, and seq-number staleness is only used for the power calc.)
+
+## e65-7of — fan output path
+- Fan chip on **BC-Link channel 0xF01480** (BC-Link master block F0_1400 has channels at 0x1400/0x1480/0x1580).
+  Read helper 0x5B4C(ch, reg), write helper 0x5BF8(ch, reg, val).
+- Register usage matches an SMSC **EMC21xx-style RPM fan speed controller**:
+  0x80 drive (init 0xC0), 0x81 (0xFF), 0x82/0x83 config (0xAB/0x34), 0x85 gain 0x19, 0x86 spin-up 0x10,
+  0x87 step 0x66, 0x88 min drive 0xF5, **0x8B/0x8C TACH target lo/hi**, 0x8D/0x8E TACH reading.
+  Temps read from 0x21/0x23/0x25, status 0x0E. Init @0x14B2C. Exact part number not identified (ID regs
+  0xFC/0xFD are read on channel 0xF01400, a different BC-Link device).
+- RPM→TACH: `count = 0x3C00000 / rpm` (rpm < 1000 → 0xFFF8 = stop) @0x14B98.
+- Fixed targets: 4000 RPM on S0 entry/resume (@0x9994, @0xE908); 4600 RPM forced in a special mode (@0x7E8A).
+- **Host fan interface** @0x13300 (mailbox, replies at FF_0112/0113): level 0→off, 1→2500, 2→4900 RPM,
+  131→caller RPM, other→auto. This is the Dell SMM "set fan level" path; i8k/dell-smm-hwmon style.
+  → coreboot/OS could drive the fan via the mailbox if ME thermal data is unavailable (needs SMI/mailbox
+  protocol details — e65-0mx).
+
+## e65-0mx — host mailbox command interface
+- Mailbox = LPC LDN 0 (FF_0000 frame); host I/O 0x910 index / 0x911 data (coreboot mec5035.c: index+0x10).
+  EC side: command byte FF_0110, args/results FF_0111.. (r15=0xFF01F8, offsets -232..).
+- Dispatcher @0x8F00: codes 4..253 via jump table @0x8F70; ~150 codes implemented, 99 → default.
+- All coreboot `mec5035` commands exist here with handlers: 0x1A mouse/TP, 0x2B radio, 0x3A ACPI, 0x3E power
+  button to host, 0x60 mute, 0xBF enable CPU thermal throttle, 0xC2 CPU_OK → **existing EC driver usable as-is**.
+- **0x2E = fan control** → sub-dispatcher @0x13130: arg1 (FF_0111) = fan index (must be 0), arg0 (FF_0112) = sub:
+  0 get level (tach<3700 RPM → 1, else 2; 0 if stopped), 1 set level (FF_0113 level, FF_0114/15 RPM for 131),
+  2 get RPM (16-bit), 3 nominal speed table @0x20EB4, 4 tolerance/other @0x1336C, 0x10 raw regs 0x81/0x8D.
+  Levels: 0 off, 1 2500, 2 4900, 131 explicit RPM, other → auto.
+- Implication: a coreboot SMI/ACPI or OS-side (dell-smm-hwmon-like) fan governor could force fan RPM via cmd 0x2E
+  if ME thermal reporting is missing — mitigation path for a neutered ME (untested; auto loop may override on
+  next tick unless level sticks — check flag handling in 0x132E4 before relying on it).
+- **cmd 0xFA** (handler 0x13474) subcodes (FF_0112): 1/2 set/clear flag gp-142, **3 = EC auto fan ON**,
+  **4 = EC auto fan OFF** (gp-225=1; auto loop @0x1E4F8 early-exits), 5–7 other, 0xFF query.
+  → Host can fully own the fan: 0xFA/4 then 0x2E/1 level 131 + RPM.
+
+## e65-idv — CPU_OK handshake / GPIO names
+- Flag byte `0x800002` (0x7FFFFC+6) bit 3 = **"CPU_OK pending"**. Set @0xD9F4 during power-on sequencing
+  (when bit 6 of 0x800001 set); cleared on power-down @0x17ECC and by **mailbox cmd 0xC2** (@0x9E0A, which also
+  stores the 16-bit arg to gp+156).
+- While pending (or config flag bit 2), @0xDA18 arms a timer (0x28500, via 0x11208) — almost certainly the
+  "no CPU_OK → EC power-cycles the box" watchdog that coreboot's `mec5035_cpu_ok()` exists to satisfy.
+  Unit of 0x28500 (165120) not determined (ms ≈ 165 s, more likely a smaller tick).
+- GPIO debug-name table @0x142C4 (index→string): 0 PLTRST_DELAY#, 1 LCD_TST, 2 RS600_1p8V, 4 nCB_HWSPND,
+  5 nBKLGT_DET, 8 KB_VCORE_LOAD_LN, else UNKNOWN. ("RS600" = leftover from an AMD-platform codebase.)
+- **DRAM reset gate: not identified statically.** No string names it; the GPIO block (F0_C4xx–C7xx) accesses
+  are table-driven. Needs schematics (manualmachine.com "Dell E6410, E6510 Schematics") or a GPIO dump on
+  hardware. Keep T410-derived DRAM_RESET_GATE_GPIO as a suspect in the Gerrit 76205 port.
