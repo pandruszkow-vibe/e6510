@@ -14,3 +14,4 @@ __pycache__/
 /dashboard.html
 
 .beads/daemon-error
+derived/gpio102/
