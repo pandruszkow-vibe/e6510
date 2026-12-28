@@ -20,7 +20,7 @@ JOBS    ?= $(shell nproc)
 VARIANT ?= e6510
 PATCHES := $(sort $(wildcard coreboot-patches/000*.patch))
 
-.PHONY: all toolchain clone patches vbios config build build-gfx clean help
+.PHONY: all toolchain clone patches vbios config build build-gfx clean help bios todos dashboard
 
 all: build
 
@@ -81,3 +81,14 @@ build-gfx: config
 
 clean:
 	-$(MAKE) -C $(CB) clean
+
+# --- the coreboot ROM (default variant; VARIANT=e6410 to switch) -----------
+bios: build
+
+# --- project dashboard / todo list ------------------------------------------
+dashboard:
+	python3 tools/dashboard.py dashboard.html
+	@echo "Dashboard: $(CURDIR)/dashboard.html"
+
+todos:
+	@python3 tools/dashboard.py --todos

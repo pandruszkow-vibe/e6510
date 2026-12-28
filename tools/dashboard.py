@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""Generate the E6510 project dashboard (HTML) or print the full todo list.
+
+Usage:
+  dashboard.py [out.html]     write dashboard (default: dashboard.html)
+  dashboard.py --todos        print all beads issues + code TODO/FIXME markers
+
+Data sources: .beads/issues.jsonl (live), archive/ inventory (live),
+and the BOARD_MATRIX below (hand-maintained from docs/, dated).
+"""
+import html
+import json
+import os
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def load_issues():
+    path = os.path.join(ROOT, ".beads", "issues.jsonl")
+    issues = []
+    if os.path.exists(path):
+        with open(path) as f:
+            for line in f:
+                line = line.strip()
+                if line:
+                    issues.append(json.loads(line))
+    return issues
+
+
+def archive_inventory():
+    rows = []
+    base = os.path.join(ROOT, "archive")
+    for sub in ("bios", "schematics", "manuals"):
+        d = os.path.join(base, sub)
+        if not os.path.isdir(d):
+            continue
+        size = count = 0
+        for dirpath, _dirs, files in os.walk(d):
+            for fn in files:
+                p = os.path.join(dirpath, fn)
+                count += 1
+                size += os.path.getsize(p)
+        rows.append((sub, count, size))
+    return rows
+
+
+# Board/feature support matrix. Status: ok | pending | hardware | blocked | unsupported
+BOARD_MATRIX = [
+    # (board, stock BIOS, coreboot build, libgfxinit, TSR/testimg, flash-unlock, notes)
+    ("Latitude E6510 (Arrandale, UMA)", "ok", "ok", "pending", "hardware", "pending",
+     "Patches 0001–0004 build on current HEAD (2026-12-28); panel eDP confirmed; testimg QEMU-only so far."),
+    ("Latitude E6510 (Clarksfield, NVS discrete)", "ok", "unsupported", "unsupported", "blocked", "pending",
+     "No coreboot CPU support for Clarksfield (0x106Ex) — out of scope."),
+    ("Latitude E6410 (Arrandale, UMA)", "ok", "ok", "pending", "hardware", "ok",
+     "dell-flash-unlock confirmed upstream on E6410; our variants build."),
+    ("Latitude E6410 (discrete)", "ok", "pending", "pending", "hardware", "pending",
+     "LA-5472P schematic retained; NVS VBIOS available as option ROM."),
+    ("Latitude E4310", "ok", "blocked", "blocked", "blocked", "pending",
+     "Upstream WIP 76488 doesn't boot; not yet in our tree."),
+]
+
+FEATURE_NOTES = [
+    ("EC thermal / fan (ME-dependent)", "hardware",
+     "EC reads CPU temp only via PCH SMLink1 (ME-produced); neutered ME → fan minimum. Stock/whitelisted ME required; host governor designed (docs/FAN-GOVERNOR.md)."),
+    ("DRAM reset gate", "ok",
+     "EC GPIO102 (DDR_HVREF_RST_GATE), not PCH GPIO — patch 0004 fixes the S3 handler."),
+    ("Panel interface", "ok",
+     "2-lane eDP confirmed (VBT sweep + build strings + schematics); PP_CONTROL check pending dump."),
+    ("ME configurations", "hardware",
+     "5 configs ranked in docs/ME-PLAN.md; test matrix needs a unit + SPI programmer."),
+    ("Bring-up rig (SPI clip, debug capture)", "blocked",
+     "Highest-leverage hardware item; not yet assembled."),
+    ("BIOS archive A01–A17 (excl. A08)", "ok",
+     "32 packages retained locally with hashes; A08 unobtainable anywhere."),
+]
+
+
+def pill(status):
+    labels = {"ok": "OK", "pending": "Pending", "hardware": "Needs hardware",
+              "blocked": "Blocked", "unsupported": "Unsupported",
+              "open": "Open", "in_progress": "In progress", "closed": "Closed"}
+    return f'<span class="pill {html.escape(status)}">{labels.get(status, status)}</span>'
+
+
+def todos_text(issues):
+    out = []
+    order = ["in_progress", "open", "blocked", "closed"]
+    for st in order:
+        group = [i for i in issues if i.get("status") == st]
+        if not group:
+            continue
+        out.append(f"\n== {st.upper()} ({len(group)}) ==")
+        for i in sorted(group, key=lambda x: (x.get("priority", 9), x["id"])):
+            dep = ""
+            for d in i.get("dependencies", []) or []:
+                if d.get("type") == "blocks":
+                    dep += f" [blocked by {d.get('depends_on_id')}]"
+            out.append(f"P{i.get('priority')} {i['id']}: {i.get('title','')}{dep}")
+            if i.get("notes"):
+                out.append(f"    notes: {i['notes'][:300]}")
+            if i.get("close_reason"):
+                out.append(f"    closed: {i['close_reason'][:200]}")
+    # Code TODO/FIXME markers in tracked sources
+    markers = []
+    skip_dirs = {".git", "archive", "derived", ".beads", "testimg"}
+    for dirpath, dirs, files in os.walk(ROOT):
+        dirs[:] = [d for d in dirs if d not in skip_dirs]
+        for fn in files:
+            if fn != "dashboard.py" and fn.endswith((".py", ".sh", ".md", ".c", ".h", ".ads")):
+                p = os.path.join(dirpath, fn)
+                try:
+                    with open(p, errors="ignore") as f:
+                        for n, line in enumerate(f, 1):
+                            if "TODO" in line or "FIXME" in line or "XXX" in line:
+                                markers.append(f"{os.path.relpath(p, ROOT)}:{n}: {line.strip()[:160]}")
+                except OSError:
+                    pass
+    if markers:
+        out.append(f"\n== CODE TODO/FIXME ({len(markers)}) ==")
+        out.extend(markers)
+    return "\n".join(out) + "\n"
+
+
+def dashboard_html(issues):
+    esc = html.escape
+    counts = {}
+    for i in issues:
+        counts[i.get("status", "?")] = counts.get(i.get("status", "?"), 0) + 1
+    board_rows = "\n".join(
+        "<tr>" + "".join([f"<td>{esc(r[0])}</td>"] + [f"<td>{pill(s)}</td>" for s in r[1:6]] +
+                         [f"<td class='note'>{esc(r[6])}</td>"]) + "</tr>"
+        for r in BOARD_MATRIX)
+    feat_rows = "\n".join(
+        f"<tr><td>{esc(name)}</td><td>{pill(st)}</td><td class='note'>{esc(note)}</td></tr>"
+        for name, st, note in FEATURE_NOTES)
+    issue_rows = "\n".join(
+        f"<tr><td>P{esc(str(i.get('priority')))}</td><td><code>{esc(i['id'])}</code></td>"
+        f"<td>{esc(i.get('title',''))}</td><td>{pill(i.get('status','?'))}</td>"
+        f"<td class='note'>{esc((i.get('notes') or i.get('close_reason') or '')[:220])}</td></tr>"
+        for i in sorted(issues, key=lambda x: (x.get("status") == "closed",
+                                                x.get("priority", 9), x["id"])))
+    arch_rows = "\n".join(
+        f"<tr><td>archive/{esc(sub)}/</td><td>{count}</td><td>{size/1e6:.1f} MB</td></tr>"
+        for sub, count, size in archive_inventory())
+    cards = "".join(
+        f"<div class='card'><div class='num'>{n}</div><div>{esc(k.replace('_',' '))} issues</div></div>"
+        for k, n in sorted(counts.items()))
+    return f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>E6510 coreboot port — dashboard</title>
+<style>
+:root {{ color-scheme: dark; }}
+body {{ font-family: system-ui, sans-serif; background: #101418; color: #dfe6ee; margin: 2rem auto; max-width: 1100px; padding: 0 1rem; }}
+h1 {{ font-size: 1.5rem; }} h2 {{ margin-top: 2.2rem; font-size: 1.15rem; border-bottom: 1px solid #26303c; padding-bottom: .3rem; }}
+table {{ border-collapse: collapse; width: 100%; font-size: .9rem; }}
+th, td {{ border: 1px solid #26303c; padding: .35rem .5rem; text-align: left; vertical-align: top; }}
+th {{ background: #171e26; }} .note {{ color: #9fb0c0; font-size: .85rem; }}
+.pill {{ padding: .1rem .45rem; border-radius: .8rem; font-size: .78rem; white-space: nowrap; }}
+.pill.ok {{ background: #14532d; }} .pill.pending {{ background: #713f12; }}
+.pill.hardware {{ background: #075985; }} .pill.blocked {{ background: #7f1d1d; }}
+.pill.unsupported {{ background: #3f3f46; }} .pill.open {{ background: #713f12; }}
+.pill.in_progress {{ background: #075985; }} .pill.closed {{ background: #14532d; }}
+.cards {{ display: flex; gap: 1rem; flex-wrap: wrap; }}
+.card {{ background: #171e26; border: 1px solid #26303c; border-radius: .5rem; padding: .8rem 1.2rem; }}
+.card .num {{ font-size: 1.6rem; font-weight: 700; }}
+code {{ color: #7dd3fc; }} .sub {{ color: #9fb0c0; }}
+</style></head><body>
+<h1>Dell Latitude E6510 → coreboot <span class="sub">— project dashboard (generated)</span></h1>
+<p class="sub">Repo: github.com/pandruszkow-vibe/e6510 · Regenerate: <code>make dashboard</code> · Todos: <code>make todos</code> · Build: <code>make bios</code></p>
+<div class="cards">{cards}</div>
+<h2>Board support matrix</h2>
+<table><tr><th>Board</th><th>Stock Dell BIOS</th><th>coreboot build (our patches)</th><th>libgfxinit</th><th>testimg / TSR</th><th>dell-flash-unlock</th><th>Notes</th></tr>
+{board_rows}</table>
+<h2>Feature status</h2>
+<table><tr><th>Feature</th><th>Status</th><th>Notes</th></tr>{feat_rows}</table>
+<h2>Work items (beads)</h2>
+<table><tr><th>P</th><th>ID</th><th>Title</th><th>Status</th><th>Notes</th></tr>{issue_rows}</table>
+<h2>Local archive inventory (gold, gitignored)</h2>
+<table><tr><th>Path</th><th>Files</th><th>Size</th></tr>{arch_rows}</table>
+</body></html>
+"""
+
+
+def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "--todos":
+        sys.stdout.write(todos_text(load_issues()))
+        return
+    out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "dashboard.html")
+    with open(out, "w") as f:
+        f.write(dashboard_html(load_issues()))
+    print(f"wrote {out}")
+
+
+if __name__ == "__main__":
+    main()

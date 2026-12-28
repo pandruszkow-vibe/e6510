@@ -9,5 +9,6 @@ testimg/flash-roms/*.rom
 
 __pycache__/
 *.pyc
+/dashboard.html
 
 .beads/daemon-error
