@@ -116,3 +116,32 @@ Plan for full (or QST/thermal-whitelisted) ME. Not yet verified on hardware.
 - **DRAM reset gate: not identified statically.** No string names it; the GPIO block (F0_C4xx–C7xx) accesses
   are table-driven. Needs schematics (manualmachine.com "Dell E6410, E6510 Schematics") or a GPIO dump on
   hardware. Keep T410-derived DRAM_RESET_GATE_GPIO as a suspect in the Gerrit 76205 port.
+
+## e65-idv UPDATE 2026-12-28 — DRAM reset gate identified from schematics: EC GPIO102
+
+Schematic evidence (retained `archive/schematics/Dell_E6510_LA-5573P_schematics.pdf`, EC sheet p.40):
+- Net **`DDR_HVREF_RST_GATE`** (pages 8, 13, 14, 40) is driven by **EC U36 pin A34 =
+  GPIO102/HSPI_SCLK**. ECO history in the schematic: net originally added from U36.B36,
+  later changed to U36.A34; Intel production-stuffing note (R67) and ECOs adding R1504
+  pull-down on `DDR3_DRAMRST#_CPU`, C1888 on `PM_DRAMRST#`.
+- The CPU memory-reset path is separate: Arrandale `SM_DRAMRST#` → `DDR3_DRAMRST#_CPU` →
+  transistor Q199 (+R1469 option) → `DDR3_DRAMRST#` to the DIMM slots (pp.13/14).
+  `DDR_HVREF_RST_GATE` gates the HVREF/reset transistor network at the DIMMs.
+
+Coreboot side (upstream tree, 2026-12-28):
+- `southbridge/intel/bd82x6x/smihandler.c: southbridge_gate_memory_reset()` drives a
+  **PCH** GPIO low in the S3 path (called from `southbridge/intel/common/smihandler.c`):
+  "Intel reference designs all use GPIO 60" — Lenovo T410 overrides to 10, Dell
+  snb_ivb_latitude uses 60. Upstream `ec/dell/mec5035` has **no GPIO API at all**.
+- On E6510 the gate net is EC-driven (GPIO102), with no PCH GPIO on it. The WIP port's
+  `DRAM_RESET_GATE_GPIO default 10` (copied from T410) is therefore wrong twice: wrong
+  chip (PCH GPIO10 is the Ibex Peak `OC6#/GPIO10` pin) and wrong number.
+
+Working hypothesis: the EC sequences GPIO102 itself across S-state transitions (it owns
+power sequencing — cf. CPU_OK watchdog above), so the host must not drive it. Remaining:
+(1) trace GPIO102's group bit in the EC power-on/S3 sequence in the listing
+(`derived/ec-listing/ec-e6510a10.s`, GPIO block F0_C4xx–C7xx is table-driven), or observe
+it on hardware; (2) port fix — make `southbridge_gate_memory_reset` weak/overridable (or
+point the Kconfig at a proven NC PCH GPIO) instead of driving GPIO10; (3) hardware confirm
+via testimg dump/EC RAM (e65-4a3). Retained MEC1609 datasheet (16 pp summary) has no
+GPIO register map, so (1) needs the listing↑ or a full datasheet.
