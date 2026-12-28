@@ -35,6 +35,13 @@
 | e6510a17 | 10.17.0.0 | 08/12/11 | 44dd16b9 | 6.2.61.3535 | 33.14.0.0/33.28.0.0/33.12.0.0 |
 | e6510p02 | 10.1.1.0 | 03/01/10 | 2800889b | 6.0.4.1205 | 33.14.0.0/33.21.0.0/33.12.0.0 |
 
-Notes: A08 not found anywhere (Dell, Wayback). EC frozen at 08/12/11 from A10 to A17 (identical bytes per model).
+Notes: A08 not found anywhere — subagent hunt (2026-12-28, ses_d43264c1) verdict:
+**probably never publicly released** (like A02). Evidence: Dell CatalogPC.cab
+contains sibling A08s (E6420/E6520/M4500/M6500) but no E6510/E6410 A08; live
+HEAD 404 vs A09 200 controls; Wayback exact [] vs A07/A09 captured; payload
+prerequisite chain is A07 → A09 → A10/A11 ("You must upgrade to A09 before
+flashing"); archive.org driver packs contain no BIOS A08 (E6410 pack's only
+BIOS = local A17, sha-identical; E6510 pack has zero BIOS files). Unchecked
+remnant: Dell forums + Akamai-blocked "All Driver Versions" API. EC frozen at 08/12/11 from A10 to A17 (identical bytes per model).
 E6510 A16 regresses ME to 6.0.3.7143 and VBIOS 06 to 33.21 (likely packaging error; A17 back to 6.2.61.3535).
 A11 (the mandatory stepping stone) changes only BIOS + VBIOS 33.28 vs A10; EC and ME unchanged.
