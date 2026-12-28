@@ -42,9 +42,18 @@ Key conclusions:
    `VBT-FINDINGS.md`. libgfxinit Ironlake eDP is less exercised than LVDS.
 4. NVIDIA VBIOS is obtainable from Dell's image → NVS boards can run it
    as an option ROM (non-libre).
-5. Flash size / region layout still unknown — needs a real SPI dump
-   (but see flash-BOM bead e65-97y, deferred: schematic footprints show
-   both W25Q32 and W25Q64).
+5. Flash size / region layout — schematic-researched 2026-12-28 (e65-97y):
+   LA‑5571P/LA‑5573P p.15 shows **two** SPI flash sites sharing the PCH SPI
+   bus on separate selects: U12 = W25Q64BV (64 Mbit) on PCH_SPI_CS0#,
+   U13 = W25Q32BV (32 Mbit) on PCH_SPI_CS1# (ECO 11/05/2009: "U13 change
+   from W25X32 to W25Q32"). By elimination the main BIOS flash is the
+   64 Mbit (8 MiB) part — the 4 MiB BIOS region + ME cannot fit a 4 MiB
+   chip — and the 32 Mbit site is most likely the EC firmware store.
+   **Our flash ROMs' 12 MiB size assumption (WIP `BOARD_ROMSIZE_KB_12288`)
+   is therefore suspect** — the flashtools size==chip guard protects
+   against writing them, and the dump run's flash READ (JEDEC) settles
+   it definitively. Populated option per board rev still needs the chip
+   marking photo (e65-97y stays open for that).
 
 ## Dell BIOS region decompression (e65-3tp, 2026-12-28)
 
