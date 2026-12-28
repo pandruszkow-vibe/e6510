@@ -28,6 +28,27 @@ BDB 152/155/161.
   Ironlake VBTs also use for eDP; my dvo_port decoding for those old child structs is unreliable.
 - Weight of evidence (register-dump-derived WIP config + VBIOS build note "port A for eDP"): **eDP on DP-A**.
   Keep the WIP setting. Still worth confirming with schematics or `inteltool -g` on hardware.
+## e65-1mu (2026-12-28) — block-42 decode: template entries, no port discrimination
+
+Entry-size-aware decode (fp entries are 32 bytes in BDB 163; pointers at
+block 41, offsets from BDB start): all three pointer-table entries
+(640x480 / 800x600 / 1024x768) have **identical register words** across
+E6510/E6410 and across A10/A17 (`lvds=0xe1180/0x300`, PP on/off/cycle
+words identical), i.e. they are Intel template entries — real panel
+timing comes from EDID. Panel_type (5/6) does not select among them
+(entries have no per-panel variation).
+
+Byte-diff Dell E6410 A17 VBT vs WIP 76205 `data.vbt` (33 bytes): block 2
+child-device changes (known: type/dvo/aux) plus block-42 changes at
+block42+0x14a..0x17d (panel timing bitfield region beyond the pointer
+entries) — consistent with autoport-synthesized timing for the author's
+machine, not PP port-select registers.
+
+**Verdict:** block 42 does not settle DP-A vs `DPD_` naming. eDP
+signaling itself is already settled (build strings + schematics); the
+coreboot `PANEL_PORT_DP_A` enum congruence remains for the
+`inteltool -g` PP_CONTROL confirmation in the hardware dump (e65-4a3).
+
 - e65-nqb reopened in spirit: verdict = eDP (likely), not LVDS.
 
 ## UPDATE 2026-12-28 (e65-nqb) — full sweep of all 32 extracted releases
