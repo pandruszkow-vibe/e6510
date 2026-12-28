@@ -1,0 +1,75 @@
+From da2d1136d3b2b08504febf34eeb930e791e8076f Mon Sep 17 00:00:00 2001
+From: Piotr Andruszkow <github@andruszkow.com>
+Date: Mon, 28 Dec 2026 15:02:13 +0000
+Subject: [PATCH] mb/dell/ironlake_latitude: per-variant gma-mainboard.ads;
+ enable chassis DP (DP1)
+
+PCH DP-B feeds the chassis DisplayPort via a DP119 repeater on both LA-5571P (E6510 UMA) and LA-5471P (E6410) schematics (p.26: AUX/DDC SW MB DPB, MOLEX_105088-0001); DP-C/DP-D go to the E-Dock. libgfxinit maps DP1->PCH_DP_B, DP2->DP_C, DP3->DP_D, but the shared ads only enabled DP2+DP3 - chassis DP would never be driven. Move ads per-variant and add DP1 to both. Verified: libgfxinit builds rc=0 for e6510 and e6410.
+---
+ .../dell/ironlake_latitude/Makefile.mk        |  2 +-
+ .../{ => variants/e6410}/gma-mainboard.ads    |  5 +++--
+ .../variants/e6510/gma-mainboard.ads          | 19 +++++++++++++++++++
+ 3 files changed, 23 insertions(+), 3 deletions(-)
+ rename src/mainboard/dell/ironlake_latitude/{ => variants/e6410}/gma-mainboard.ads (67%)
+ create mode 100644 src/mainboard/dell/ironlake_latitude/variants/e6510/gma-mainboard.ads
+
+diff --git a/src/mainboard/dell/ironlake_latitude/Makefile.mk b/src/mainboard/dell/ironlake_latitude/Makefile.mk
+index e83d401a..537617e7 100644
+--- a/src/mainboard/dell/ironlake_latitude/Makefile.mk
++++ b/src/mainboard/dell/ironlake_latitude/Makefile.mk
+@@ -2,7 +2,7 @@
+ 
+ bootblock-y += bootblock.c
+ 
+-ramstage-$(CONFIG_MAINBOARD_USE_LIBGFXINIT) += gma-mainboard.ads
++ramstage-$(CONFIG_MAINBOARD_USE_LIBGFXINIT) += variants/$(VARIANT_DIR)/gma-mainboard.ads
+ 
+ romstage-y += variants/$(VARIANT_DIR)/gpio.c
+ ramstage-y += variants/$(VARIANT_DIR)/hda_verb.c
+diff --git a/src/mainboard/dell/ironlake_latitude/gma-mainboard.ads b/src/mainboard/dell/ironlake_latitude/variants/e6410/gma-mainboard.ads
+similarity index 67%
+rename from src/mainboard/dell/ironlake_latitude/gma-mainboard.ads
+rename to src/mainboard/dell/ironlake_latitude/variants/e6410/gma-mainboard.ads
+index df70a533..2fb7ef15 100644
+--- a/src/mainboard/dell/ironlake_latitude/gma-mainboard.ads
++++ b/src/mainboard/dell/ironlake_latitude/variants/e6410/gma-mainboard.ads
+@@ -9,8 +9,9 @@ use HW.GFX.GMA.Display_Probing;
+ private package GMA.Mainboard is
+ 
+    ports : constant Port_List :=
+-     (DP2, -- Muxed between chassis and Dock DP
+-      DP3, -- Dock DP
++     (DP1, -- Chassis DP (PCH DP-B via DP119 repeater, LA-5571P/LA-5471P p.26)
++      DP2, -- Dock DP (PCH DP-C, E-Dock)
++      DP3, -- Dock DP (PCH DP-D, E-Dock)
+       Analog, -- Muxed between chassis and Dock VGA port
+       eDP,
+       others => Disabled);
+diff --git a/src/mainboard/dell/ironlake_latitude/variants/e6510/gma-mainboard.ads b/src/mainboard/dell/ironlake_latitude/variants/e6510/gma-mainboard.ads
+new file mode 100644
+index 00000000..2fb7ef15
+--- /dev/null
++++ b/src/mainboard/dell/ironlake_latitude/variants/e6510/gma-mainboard.ads
+@@ -0,0 +1,19 @@
++-- SPDX-License-Identifier: GPL-2.0-or-later
++
++with HW.GFX.GMA;
++with HW.GFX.GMA.Display_Probing;
++
++use HW.GFX.GMA;
++use HW.GFX.GMA.Display_Probing;
++
++private package GMA.Mainboard is
++
++   ports : constant Port_List :=
++     (DP1, -- Chassis DP (PCH DP-B via DP119 repeater, LA-5571P/LA-5471P p.26)
++      DP2, -- Dock DP (PCH DP-C, E-Dock)
++      DP3, -- Dock DP (PCH DP-D, E-Dock)
++      Analog, -- Muxed between chassis and Dock VGA port
++      eDP,
++      others => Disabled);
++
++end GMA.Mainboard;
+-- 
+2.51.0
+

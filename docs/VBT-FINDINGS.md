@@ -28,6 +28,19 @@ BDB 152/155/161.
   Ironlake VBTs also use for eDP; my dvo_port decoding for those old child structs is unreliable.
 - Weight of evidence (register-dump-derived WIP config + VBIOS build note "port A for eDP"): **eDP on DP-A**.
   Keep the WIP setting. Still worth confirming with schematics or `inteltool -g` on hardware.
+## e65-nay update (2026-12-28) — chassis DP is PCH DP-B: patch 0005 adds DP1
+
+Schematic routing (LA-5571P p.25–26 and LA‑5471P equivalent): PCH **DP‑B** →
+DP119 repeater ("DPB Repeater for MB DP") → chassis DisplayPort
+(MOLEX_105088‑0001); PCH **DP‑C and DP‑D** → AUX/DDC switches to E‑Dock.
+libgfxinit Ironlake mapping (`hw-gfx-gma-config_helpers.adb`):
+DP1→PCH_DP_B, DP2→PCH_DP_C, DP3→PCH_DP_D. The WIP shared ads enabled only
+DP2+DP3 — so the chassis DP would **never** have been driven on either
+variant (the WIP author's "DP2 muxed chassis/dock" comment was wrong).
+Patch 0005 moves `gma-mainboard.ads` per‑variant and puts DP1 first in
+both; libgfxinit builds rc=0 for e6510+e6410. Residual: verify external
+chassis‑DP output on hardware (in e65-4a3 dump/TSR runs).
+
 ## e65-1mu (2026-12-28) — block-42 decode: template entries, no port discrimination
 
 Entry-size-aware decode (fp entries are 32 bytes in BDB 163; pointers at
