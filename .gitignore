@@ -5,6 +5,7 @@ archive/manuals/
 derived/extracted/
 derived/ec-listing/
 derived/me-modules/
+derived/bios-extract/
 testimg/images/
 testimg/flash-roms/*.rom
 

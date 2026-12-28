@@ -42,4 +42,33 @@ Key conclusions:
    `VBT-FINDINGS.md`. libgfxinit Ironlake eDP is less exercised than LVDS.
 4. NVIDIA VBIOS is obtainable from Dell's image → NVS boards can run it
    as an option ROM (non-libre).
-5. Flash size / region layout still unknown — needs a real SPI dump.
+5. Flash size / region layout still unknown — needs a real SPI dump
+   (but see flash-BOM bead e65-97y, deferred: schematic footprints show
+   both W25Q32 and W25Q64).
+
+## Dell BIOS region decompression (e65-3tp, 2026-12-28)
+
+Tooling: Python `uefi-firmware` parser (`pip install uefi-firmware`,
+AutoParser) on entry 00 (E6510 A17). Structure: three FFS1 volumes
+(0x20000 ×2 + main 0x340000); the main volume nests a DXE FV via
+`DELL_FV_MAINNESTED_GUID` (ae717c2f…) with an LZMA compression section
+→ 16 MiB decompressed FV (252 blocks). Extract preserved locally in
+`derived/bios-extract/` (gitignored): DSDT AML+DSL, Azalia verb module.
+
+- **DSDT** (file 11d8ac35… in nested FV): genuine ACPI table
+  (`INT430SYS`, INTL 20060708, 42695 bytes), decompiles cleanly with
+  `iasl -d` → 367 KB DSL. Root-bridge routing: `_PRT` delegates to
+  `PR00` (PIC: LNKA–D…) / `AR00` (APIC: GSI 0x10–0x13…), 0x25 = 37
+  entries each (DSL lines 498/796); per-bridge `_PRT` methods also
+  branch on CPUID via `PNHM` (0x106E0/0x106A0 = Clarksfield → AR80/PR80
+  tables). WIP port `devicetree.cb` has no explicit `pirq` entries —
+  full _PRT compare belongs to the hardware-autoport phase (e65-91h).
+- **Azalia verb table** (module a0d7e505…, `section1.pe` @0xF3C): header
+  dwords `[111d76d5,0,0]×2, [80862804,0,0], [111d7605,0,0]×2` (vendor/
+  subsystem fields zeroed, patched at runtime), then pin-config verbs
+  (0x71C–0x71F per nid). Decoded configs **match WIP `hda_verb.c`
+  exactly on all 13 pins**: codec 0x0a=04a11020, 0x0b=0421101f,
+  0x0c=400000f0, 0x0d=90170110, 0x0e=23011050, 0x0f=23a1102e,
+  0x10/0x11/0x1f/0x20=400000f0; HDMI (80862804) 0x04=18560010,
+  0x05=18560020, 0x06=18560030. → The copied-from-E6410 verb table is
+  Dell's own E6510 table. e65-91h HDA part closed dry.
