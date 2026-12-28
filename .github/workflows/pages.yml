@@ -1,13 +1,11 @@
 name: Publish dashboard
 
-# Regenerate dashboard.html from current main and force-push it to the
-# gh-pages branch (GitHub Pages source). Runs on every push to main so
-# the live dashboard never goes stale; manual runs via workflow_dispatch.
-#
-# NOTE: this repo uses SHA-256 object format. actions/checkout fetches
-# by full SHA (+<sha>:refs/remotes/origin/main), which the server
-# rejects ("couldn't find remote ref <sha>") for sha256 repos — so we
-# clone the branch directly instead. (Verified 2026-12-28, run logs.)
+# Regenerate the dashboard and deploy it via GitHub Pages Actions
+# artifacts (faster than legacy branch-based Pages builds, which sit
+# in a build queue for ~1 minute). Runs on every push to main so the
+# live dashboard stays in sync; manual runs via workflow_dispatch.
+# Requires Pages source = "GitHub Actions" (build_type: workflow).
+# Fallback manual publishing: tools/publish-pages.sh (gh-pages branch).
 
 on:
   push:
@@ -15,7 +13,9 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+  pages: write
+  id-token: write
 
 concurrency:
   group: pages-publish
@@ -24,15 +24,20 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      # checkout@v7 (Node 24) handles this repo's SHA-256 object format;
-      # v4/v5 failed fetch-by-SHA ("couldn't find remote ref <sha256>").
-      # Fallback if needed: git clone --depth 1 --branch main <url> .
+      # checkout@v7 handles this repo's SHA-256 object format (v4/v5
+      # failed fetch-by-SHA; verified 2026-12-28).
       - uses: actions/checkout@v7
-
-      - name: Publish dashboard to gh-pages
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/configure-pages@v5
+      - name: Generate dashboard
         run: |
-          git config credential.helper '!f() { echo username=x-access-token; echo password="$GITHUB_TOKEN"; }; f'
-          ./tools/publish-pages.sh
+          mkdir -p _site
+          python3 tools/dashboard.py _site/index.html
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v5
