@@ -54,7 +54,8 @@ S3_ONLY_ROWS = [
      "26 files · 1,877,683,656 B · manifest docs/annex-e6510-manifest.csv"),
     ("driver-packs/ (S3 only)", "—", "—",
      "3 files · E6510+E6410 IA packs + CatalogPC.cab"),
-    ("annex-e6410/ (S3 only)", "—", "—", "In progress (e65-3rv)"),
+    ("annex-e6410/ (S3 only)", "—", "—",
+     "2 E6410-specific files · 493,563,904 B · 24 catalog paths deduped to annex-e6510/ · manifest docs/annex-e6410-manifest.csv"),
 ]
 
 

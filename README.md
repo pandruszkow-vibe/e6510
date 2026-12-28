@@ -85,6 +85,7 @@ Blocked on hardware (beads e65-*):
 - `docs/UPSTREAM-STATUS.md` — upstream/Gerrit snapshot (2026-12-14) + hard constraints.
 - `docs/DRY-VS-HARDWARE.md` — what still needs hardware vs what static blob/schematic analysis can settle.
 - `docs/annex-e6510-manifest.csv` — all-OS E6510 binary annex index (26 Dell catalog packages in S3 `annex-e6510/`, with MD5s/source URLs).
+- `docs/annex-e6410-manifest.csv` — E6410 annex delta (2 model-specific packages in S3 `annex-e6410/`; other 24 catalog paths deduped to the E6510 annex).
 - `docs/RELEASES.md` — per-release BIOS/EC/ME/VBIOS table.
 - `adr/INDEX.md` — decision records (what was decided and why).
 - `log/NOTES.md` — session log. `testimg/README.md` — test image usage/safety.
