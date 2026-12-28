@@ -57,8 +57,26 @@ Evidence for who serves thermal reporting:
 **Prediction (medium confidence):** QST (in NFTP) is the thermal-reporting/fan-control
 service. Config 2 (`-k`, FTPR only) likely **fails** thermal; config 3 (`-k -w NFTP`,
 keeps QST partition + intact FTPR kernel to load it) is the likely-working minimal
-config. Definitive proof = disassemble QST (ARC core, load base 0x2047A000) tracing
-PECI/SMLink register access, or the single hardware confirmation run (e65-z5l).
+config.
+
+**Round 2 — QST disassembly (subagent ses_d431a4bbd, 2026-12-28):** QST's own code
+touches **no** PECI/SMLink/SMBus registers (177 PC-relative literals all land in
+RAM/pool/fourcc ranges; only `lr/sr` is STATUS32). It is the thermal *policy and
+protocol* service: `QstControlThread` (flags-wait → semaphore → state debounce →
+policy over RAM tables), `QstWorkerThread` (indirect dispatch via
+`[[BSS+0x44]+0x4c]`), protocol dispatcher @0x20482F9C (all RAM-table ops).
+The physical PECI read / SMLink writes sit behind external function pointers
+(`[[BSS+0x50]+4]`, `[[obj]+0x18]`) that QST never installs — filled by whoever
+creates those pool objects (KERNEL / ROM / reserved-page runtime candidates;
+the +0x2000 page bytes are not in Unhuffme's dump). QST also never stores to
+`[reg+0x48]/[reg+0x4c]`. Net: prediction **not contradicted, not proven**
+(~60% config2-fails/config3-works); QST clearly owns the thermal state tables,
+but if the external driver synthesizes SMLink reporting independently,
+config2 might still report (with wrong/no fan policy). Definitive test =
+locate the pointer installer (KERNEL/ROM trace) or the single hardware run
+(e65-z5l). Base correction: image loads at manifest VA **+0x2000**
+(0x2047C000, per LZMA header size + pointer consistency) — scratch
+disassembly preserved in `derived/qst-work/` (local-only).
 
 ## Open questions resolvable without hardware
 - QST disassembly (above) to confirm PECI/SMLink paths — feasible, ARC objdump via
