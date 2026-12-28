@@ -31,7 +31,7 @@ jobs:
       # checkout@v7 handles this repo's SHA-256 object format (v4/v5
       # failed fetch-by-SHA; verified 2026-12-28).
       - uses: actions/checkout@v7
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
       - name: Generate dashboard
         run: |
           mkdir -p _site
