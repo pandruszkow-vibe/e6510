@@ -78,12 +78,14 @@ Key conclusions:
 
 ## Blocked in the previous session (needs explicit user OK)
 
+> **Update 2026-12-28:** superseded — BIOS exes and schematics are retained in the local-only `archive/` (see layout); this repo (github.com/pandruszkow-vibe/e6510) tracks code/docs only. No S3 upload outstanding.
+
 - Archiving bios/*.exe into S3 bucket `claude` (planned key prefix `archive/dell/latitude-e6x10/bios/`). The bucket's `fetch_url_to_object` gets HTTP 403 from downloads.dell.com; staging via a private GitHub repo was refused by the permission check. Alternatives: upload directly from a machine with S3 credentials, or fetch via the workstation.
 - platomav/BIOSUtilities clone was refused; own tools replaced it.
 
 ## Next steps (ordered)
 
-1. ~~**ARC disassembly of the EC firmware**~~ DONE 2026-12-14 → see `docs/EC-FINDINGS.md`: EC reads CPU/PCH temps + CPU energy from PCH SMLink1 thermal reporting (0x9A, cmd 0x40) — ME-dependent; no PECI/PWM/TACH use. Remaining: fan output path (BC-Link companion), failure behaviour, cpu_ok/DRAM reset GPIO. Original text: (`derived/extracted/e6510a10/01_*.data`). Ubuntu binutils-multiarch and capstone 5 lack ARC. Build GNU binutils with `--target=arc-elf32` (ARCompact / ARC600-family likely; confirm). Questions to answer: does the EC talk PECI directly? does it poll PCH thermal reporting / SMLink for CPU temp? fan control loop & any host-override / host-temperature EC command? the "CPU OK" handshake semantics (cf. `mec5035_cpu_ok`). Also find what drives DRAM reset gate.
+1. ~~**ARC disassembly of the EC firmware**~~ DONE 2026-12-14 → see `docs/EC-FINDINGS.md`: EC reads CPU/PCH temps + CPU energy from PCH SMLink1 thermal reporting (0x9A, cmd 0x40) — ME-dependent; no PECI/PWM/TACH use. Follow-ons all done (dry): fan output path (e65-7of), PCH-read failure behaviour (e65-fbi), mailbox map (e65-0mx), cpu_ok + DRAM reset gate = EC GPIO102 (e65-idv, docs/EC-FINDINGS.md). Original text: (`derived/extracted/e6510a10/01_*.data`).
 2. **ME QST/thermal test plan**: DONE (dry) → `docs/ME-PLAN.md` (5 configs ranked; EC failure behaviour in EC-FINDINGS.md e65-fbi). Hardware matrix = bead e65-z5l, blocked on a unit + SPI programmer.
 3. **Board port**: DONE (dry, build-tested) — patches 0001–0003 in `coreboot-patches/` vs base 7d7dde85f0: 76205+90587 cherry-picked, build fixed, restructured as `dell/ironlake_latitude` variants e6410/e6510 (both build NO_GFX_INIT, no payload). Still needs from real hardware under Dell BIOS: autoport logs (inteltool, ectool, superiotool, lspci -nnvvvxxxx, SPD, codec dumps), SPI dump (descriptor, ME region, GbE, flash size) — beads e65-4e1/e65-91h; testimg dump image collects most of it (e65-4a3).
 4. **Bring-up rig** (highest leverage): SPI clip + programmer on a Pi, power-button GPIO, EHCI debug capture → agent-driven flash/boot/log loop.

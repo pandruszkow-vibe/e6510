@@ -5,7 +5,7 @@ EC gets CPU/PCH temps **only** from PCH SMLink1 thermal reporting (block read 0x
 produces on Ibex Peak. On read failure the EC zero-fills → 0 °C → fan minimum, no EC throttle/shutdown.
 See EC-FINDINGS.md (e65-fbi).
 
-## ME 6.2.0.1022 layout (PFS entry 04, `tools/me6.py`)
+## ME 6.2.0.1022 layout (PFS entry 04, `tools/me6.py`; re-verified 2026-12-28 against A17's 6.2.61.3535 — identical module sets/partitions)
 | partition | modules |
 |---|---|
 | FTPR (@0x23A0) | BUP VE_FW_NAND KERNEL POLICY VENOM HOSTCOMM RSA CLS **TDT** |
