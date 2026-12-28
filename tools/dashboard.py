@@ -41,6 +41,23 @@ def load_issues():
     return issues
 
 
+# S3 mirror status per local archive subdir (hand-maintained, dated;
+# the bucket is e6510-gold-archive.lon1.digitaloceanspaces.com).
+MIRROR_STATUS = {
+    "bios": "S3 archive/bios/ ✓ (in 45-file verified backup, 2026-12-28)",
+    "schematics": "S3 archive/schematics/ ✓ (incl. telegram/ alternates)",
+    "manuals": "S3 archive/manuals/ ✓",
+}
+# S3-only holdings (not staged locally): (path, files, size, mirror note)
+S3_ONLY_ROWS = [
+    ("annex-e6510/ (S3 only)", "—", "—",
+     "26 files · 1,877,683,656 B · manifest docs/annex-e6510-manifest.csv"),
+    ("driver-packs/ (S3 only)", "—", "—",
+     "3 files · E6510+E6410 IA packs + CatalogPC.cab"),
+    ("annex-e6410/ (S3 only)", "—", "—", "In progress (e65-3rv)"),
+]
+
+
 def archive_inventory():
     rows = []
     base = os.path.join(ROOT, "archive")
@@ -195,8 +212,12 @@ def dashboard_html(issues):
     phys_rows = "\n".join(issue_row(i) for i in phys_issues) or "<tr><td colspan='5'>None</td></tr>"
     closed_rows = "\n".join(issue_row(i) for i in closed_issues) or "<tr><td colspan='5'>None</td></tr>"
     arch_rows = "\n".join(
-        f"<tr><td>archive/{esc(sub)}/</td><td>{count}</td><td>{size/1e6:.1f} MB</td></tr>"
+        f"<tr><td>archive/{esc(sub)}/</td><td>{count}</td><td>{size/1e6:.1f} MB</td>"
+        f"<td class='note'>{esc(MIRROR_STATUS.get(sub, '—'))}</td></tr>"
         for sub, count, size in archive_inventory())
+    arch_rows += "\n" + "\n".join(
+        f"<tr><td>{esc(p)}</td><td>{c}</td><td>{s}</td><td class='note'>{esc(n)}</td></tr>"
+        for p, c, s, n in S3_ONLY_ROWS)
     cards = "".join(
         f"<div class='card'><div class='num'>{n}</div><div>{esc(k.replace('_',' '))} issues</div></div>"
         for k, n in sorted(counts.items()))
@@ -236,8 +257,8 @@ code {{ color: #7dd3fc; }} .sub {{ color: #9fb0c0; }}
 <table><tr><th>P</th><th>ID</th><th>Title</th><th>Status</th><th>Notes</th></tr>{phys_rows}</table>
 <h2>Closed — {len(closed_issues)}</h2>
 <table><tr><th>P</th><th>ID</th><th>Title</th><th>Status</th><th>Notes</th></tr>{closed_rows}</table>
-<h2>Local archive inventory (gold, gitignored)</h2>
-<table><tr><th>Path</th><th>Files</th><th>Size</th></tr>{arch_rows}</table>
+<h2>Archive inventory — local gold (gitignored) + S3 mirror</h2>
+<table><tr><th>Path</th><th>Local files</th><th>Local size</th><th>S3 mirror (bucket e6510-gold-archive)</th></tr>{arch_rows}</table>
 </body></html>
 """
 
