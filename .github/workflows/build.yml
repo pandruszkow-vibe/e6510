@@ -32,7 +32,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:
-      - uses: actions/checkout@v5
+      # Plain clone, not actions/checkout: this repo is SHA-256 object
+      # format and checkout's fetch-by-SHA is rejected server-side.
+      - name: Clone this repo
+        run: git clone --depth 1 --branch main "https://github.com/${{ github.repository }}.git" .
 
       - name: Install host dependencies
         run: |

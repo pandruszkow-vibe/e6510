@@ -3,6 +3,11 @@ name: Publish dashboard
 # Regenerate dashboard.html from current main and force-push it to the
 # gh-pages branch (GitHub Pages source). Runs on every push to main so
 # the live dashboard never goes stale; manual runs via workflow_dispatch.
+#
+# NOTE: this repo uses SHA-256 object format. actions/checkout fetches
+# by full SHA (+<sha>:refs/remotes/origin/main), which the server
+# rejects ("couldn't find remote ref <sha>") for sha256 repos — so we
+# clone the branch directly instead. (Verified 2026-12-28, run logs.)
 
 on:
   push:
@@ -20,5 +25,12 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - run: ./tools/publish-pages.sh
+      - name: Clone main (sha256 object format — no actions/checkout)
+        run: git clone --depth 1 --branch main "https://github.com/${{ github.repository }}.git" .
+
+      - name: Publish dashboard to gh-pages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config credential.helper '!f() { echo username=x-access-token; echo password="$GITHUB_TOKEN"; }; f'
+          ./tools/publish-pages.sh
