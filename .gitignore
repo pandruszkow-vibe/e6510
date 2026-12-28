@@ -1,6 +1,7 @@
 # Local-only archives (copyrighted, regenerable, or large) — see README layout
 archive/bios/
 archive/schematics/
+archive/manuals/
 derived/extracted/
 derived/ec-listing/
 testimg/images/

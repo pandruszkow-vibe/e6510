@@ -12,6 +12,7 @@ archive/     GOLD originals, local-only (like the old bios/ rule — not in the 
                E6510 + E6410: A01, A03–A07, A09–A17 and P02 (A08 not found anywhere, re-checked 2026-12-28).
                Early revs via downloads.dell.com/bios/, A11–A17 via dl.dell.com FOLDER… URLs recovered through Wayback CDX. Table: docs/RELEASES.md.
   schematics/  Board schematics (PDF): Dell E6510 LA-5573P (DIS/ASICS single board), Dell E6410 LA-5471P (UMA) + LA-5472P (discrete)
+  manuals/    Dell E6510 + E6410/ATG service manuals (PDF), MEC1609 datasheet (DS00002485A)
 derived/     Derivation/decompilation outputs (regenerable, local-only):
   extracted/   32 dirs, e6510{e6410}{a01,a03–a07,a09–a17,p02}/ — PFS entries from archive/bios/; *.vbt carved only for a10 dirs so far (vbt.py carves any VBIOS on demand)
   ec-listing/  ec-e6510a10.s — ARC disassembly listing of the E6510 A10 EC firmware
