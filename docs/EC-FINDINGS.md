@@ -126,6 +126,22 @@ Plan for full (or QST/thermal-whitelisted) ME. Not yet verified on hardware.
   for GPIO102 within that bank is the remaining trace (candidates: S3-entry task or
   the 0xF0C760 accessor cluster). Bead stays open.
 
+## e65-jts round 1 (2026-12-28) — sensor dispatcher mechanics; nominal table located
+
+- Dispatcher @0x1E584: desc ptr = `[0x800830 + i*4]`; temp slot = `0x800830+36+3*i`.
+  desc[1] = type: ≥0x19 → BC-Link path @0x1E660 (reg = desc[2], device 0xF01480);
+  0x15–0x18 → PCH-report handlers @0x1E628/640/650 (bytes at 0x800830+122..125, i.e.
+  report buffer @0x8008A8 +3±1, with the data[2]-bit0 variant at 0x1E628).
+  Refines e65-fbi: slot stride is 3, not 9 (`+36+9*i` in earlier notes was
+  descriptor-indexed differently — temp array is packed 3 bytes/sensor).
+- Caller @0x1E694 loops i < `[gp,-67]` (= sensor count) over the dispatcher, then reads
+  fan-chip regs 0x23/0x21/0x0E into gp-144/gp-229/gp-219. Next: zone calc @0x1EACC.
+- Nominal-speed mailbox table @0x20EB4 (used by cmd 0x2E sub3 @0x13208): first entries
+  (raw): `01 00 00 00 79 00 f7 00 35 05 06 17 5c 36 30 75 00 10 f0 00 11 80 10 f0 00 10 …`
+  — contains 30000 (0x7530) at +14 (likely an RPM entry); exact stride/indexing to
+  decode from the sub3 handler next round. Descriptor ROM table that populates
+  0x800830 pointers still to find (init writers near 0x8C14/0x8C3A are candidates).
+
 ## e65-idv — CPU_OK handshake / GPIO names
 - Flag byte `0x800002` (0x7FFFFC+6) bit 3 = **"CPU_OK pending"**. Set @0xD9F4 during power-on sequencing
   (when bit 6 of 0x800001 set); cleared on power-down @0x17ECC and by **mailbox cmd 0xC2** (@0x9E0A, which also
