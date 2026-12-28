@@ -27,4 +27,4 @@ commit=$(printf '%s\n\n%s\n' \
 # gh-pages is a generated single-commit branch: force-push is intended.
 git push --force origin "$commit:refs/heads/gh-pages"
 echo "Published gh-pages @ $commit"
-echo 'Site (once Pages is enabled): https://pandruszkow-vibe.github.io/e6510/'
+echo 'Site: https://pandruszkow-vibe.github.io/e6510/'

@@ -1,0 +1,24 @@
+name: Publish dashboard
+
+# Regenerate dashboard.html from current main and force-push it to the
+# gh-pages branch (GitHub Pages source). Runs on every push to main so
+# the live dashboard never goes stale; manual runs via workflow_dispatch.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./tools/publish-pages.sh
