@@ -12,7 +12,8 @@ import html
 import json
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -147,7 +148,7 @@ def dashboard_html(issues):
     cards = "".join(
         f"<div class='card'><div class='num'>{n}</div><div>{esc(k.replace('_',' '))} issues</div></div>"
         for k, n in sorted(counts.items()))
-    updated = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    updated = datetime.now(ZoneInfo("Europe/London")).isoformat(timespec="seconds")
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>E6510 coreboot port — dashboard</title>
