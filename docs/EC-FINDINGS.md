@@ -163,6 +163,56 @@ Residual: the actual unlock→power-cycle→flash sequence on hardware (testimg 
 `unlock` entry, procedure in testimg/README.md). Note the FDO flag is the same byte
 0x800001 bit6 touched by the CPU_OK pending logic @0xD9EC.
 
+## e65-jts round 2 (2026-12-28) — full thermal tables extracted (subagent ses_d431a4bb8)
+
+**Corrections to round 1:** `add3 rD,rB,rC` = `rB + (rC<<3)` in this listing, so the
+runtime sensor stride is **9 bytes** (temp slot `0x800854+9*i`), not 3. And the
+"nominal table" @0x20EB4 is a stub: byte0 = count 1, entry[0] = 0x00 → cmd 0x2E
+sub3 replies `00 00` for fan 0 (the 30000 etc. belong to the adjacent GPIO
+pin-config table @0x20EB8). If Dell SMM expects nonzero nominal RPM, this firmware
+returns 0.
+
+- **Descriptor struct (36 B, ROM @0x214E8 + 0x24*k, 25 records; pointer table
+  @0x2186C, 24 entries / 6 groups):** +0 id (`00/11/33/43/52`), +1 source type
+  (0x15–0x18 = PCH report, ≥0x19/other = BC-Link reg at +2, 5 = no-read),
+  +4..+27 six zone entries {drop thr, rise thr, u16 RPM&0x3FFF}, +28 throttle
+  period divisor (1 or 30; 0 = throttle step disabled), +29..+34 three
+  throttle on/off pairs (equal in ROM = no hysteresis), +35 critical limit °C
+  (0 = disabled; ≥limit for 3000 ticks → shutdown event 0x48).
+- **Zone calc @0x1EACC:** zone = count of rise thresholds (desc+5+4z) ≤ temp;
+  peak-hold at runtime+2 gated by `[gp,-207]`. `0x1EA7C(i)` returns zone entry
+  clamped to 5. Fan RPM steps are **identical in every descriptor**:
+  0 / 2400 / 2700 / 3100 / 3600 / 3600 (zone4 threshold is 127 everywhere, so
+  3600 RPM is reached at the zone3 threshold; zone5 effectively unreachable).
+  Fan = max over sensors (floor 3600 only under config-flag conditions).
+- **Throttle step @0x1E7CC:** per-sensor runtime record 9 B {temp, zone, peak,
+  pair1 state, pair1 debounce cap7, pair2 counter cap3, pair3 counter cap1,
+  critical u16 timer}; runs when `tick % desc[+28] == 0`; aggregator @0x1E8F8
+  maxes counters into gp-50/-48/-49/-47 and notifies on change.
+- **Init @0x16800:** variant h1 = index of `[gp,-228]` in ROM bytes
+  `[01,02,03]` @0x214D4 (0..2); h2 = BC-Link companion bit (packed 0x20505 via
+  read-bit helper) (0/1). Sensor list = pointer-table group [0,+2,+1,+3] permuted
+  entries, then 5 unconditional tail descriptors (RPM 0, sentinel thresholds —
+  mailbox/ACPI retrieval only). Total 9 sensors (5 if `[gp,-104]==0` skips first 4).
+
+Fan curves by variant group (rise thresholds °C z1/z2/z3/z4 → 2400/2700/3100/3600 RPM;
+runtime order: type7/id00, type3/reg28, type2/reg27, 4th sensor):
+
+| grp | type7 | reg28 | reg27 | 4th |
+|---|---|---|---|---|
+| 0/2 | 81/86/91/96 lim105 thr102 | 54/57/57/57 thr2=60 | 53/56/59/63 thr1=67 | PCH t17: 76/81/86/91 lim101 thr3=97 |
+| 1 | 81/86/91/96 lim105 thr102 | 56/59/59/59 thr2=62 | 51/55/59/64 thr1=68 | reg29 t10: 68/71/74/77 lim105 thr1=81 thr3=83 |
+| 3 | 76/81/86/91 lim105 thr97 | 57/60/60/60 thr2=63 | 52/57/62/67 thr1=72 | reg29 t10: 69/72/75/78 lim105 thr1=82 thr3=84 |
+| 4 | 70/74/78/82 lim90 thr87 | 54/57/57/57 thr2=60 | 53/56/59/63 thr1=67 | PCH t17: 67/71/75/79 lim86 thr3=83 |
+| 5 | 70/74/78/82 lim90 thr87 | 56/59/59/59 thr2=62 | 51/55/59/64 thr1=68 | reg29 t10: 68/71/74/77 lim105 thr1=81 thr3=83 |
+
+(lim = critical limit; thr = throttle on-thresholds. Full 25-record dump in
+subagent report ses_d431a4bb8; records 20–24 are RPM-0 sentinels.)
+
+Open minor items: semantics of `[gp,-104]` (skip-first-4 gate), `[gp,-66]`,
+`[gp,-207]` (peak-hold), `[gp,-228]` (variant source); type-7 sensors read
+BC-Link reg 0 — what that returns as temperature is unclear.
+
 ## e65-idv — CPU_OK handshake / GPIO names
 - Flag byte `0x800002` (0x7FFFFC+6) bit 3 = **"CPU_OK pending"**. Set @0xD9F4 during power-on sequencing
   (when bit 6 of 0x800001 set); cleared on power-down @0x17ECC and by **mailbox cmd 0xC2** (@0x9E0A, which also
