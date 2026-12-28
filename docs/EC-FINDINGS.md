@@ -126,6 +126,29 @@ Plan for full (or QST/thermal-whitelisted) ME. Not yet verified on hardware.
   for GPIO102 within that bank is the remaining trace (candidates: S3-entry task or
   the 0xF0C760 accessor cluster). Bead stays open.
 
+## e65-esu round 2 (2026-12-28) — GPIO102 hunt: init-static, never driven (subagent ses_d431a4bb7)
+
+Bank layout deduced from the 180 `0xF0C760`-anchor references (`.as` offsets ×4):
+GPCTRL = `0xF0C400+4·pin` (anchor-216), GPOUT = `0xF0C600+4·bank`,
+GPIN = `0xF0C610+4·bank` (bank = pin/32, bit = pin%32; GPIN is read-only in code).
+Init @0x2D84 (dup @0x188CC): masks GPOUT[0..3] from ROM tables, then writes
+GPCTRL[pin] for valid pins (validator @0x2D48: 0–26, 32–49, 55, 64–90, 96–115).
+
+For GPIO102 (bank3): **GPCTRL102 = 0x2000** — shared by pins 101–104, i.e. an
+alt-function (HSPI/ECGP) mode, not plain GPIO output. All 66 direct GPOUT3 stores
+RMW only bits 9,10,11,14,15 (pins 105–107, 110, 111); **bit6 (pin102) is never
+touched after init** (init leaves it 0). No HSPI data-path code exists in the
+firmware. Exhaustively searched: all 180 anchor refs, all computed-base accessor
+sites, all GPCTRL stores, name-table usage.
+
+**Conclusion:** E6510 EC firmware does *not* sequence `DDR_HVREF_RST_GATE` across
+S-states — if the net is driven at all, it is static from init (level 0 after
+init masking) or driven by the pin's alt-function counterpart. The earlier
+hypothesis "EC sequences GPIO102 itself" is falsified for runtime behaviour;
+treat as init-static pending hardware measurement (scope/logic probe on U36.A34).
+For the coreboot port this strengthens patch 0004: nothing at runtime needs the
+host to drive anything for this net either.
+
 ## e65-jts round 1 (2026-12-28) — sensor dispatcher mechanics; nominal table located
 
 - Dispatcher @0x1E584: desc ptr = `[0x800830 + i*4]`; temp slot = `0x800830+36+3*i`.
