@@ -1,0 +1,45 @@
+# Findings from the Dell BIOS images (digested from the original handover 2026-12-28)
+
+PFS v1 layout of E6510 A10 (identical structure for E6410 A10 and E6510 A05).
+Per-release versions/hashes: `RELEASES.md`.
+
+| # | content |
+|---|---|
+| 00 | 4 MiB system BIOS region only (no IFD/GbE; a `5AA5F00F` hit at 0x390b70 is a false positive inside flasher x86 code) |
+| 01 | 224 KiB **EC firmware** (SMSC MEC50xx), project strings 040B / 18221M / Roush-I / Foose-I, build 08/12/11 (A05: 07/28/10). Has "- EC FLASH UPDATE -", SMBus master routines (smb_xfer, smb_quick_cmd), battery vendor table, acpi_init, GPIO names (PLTRST_DELAY#, nBKLGT_DET…). No fan/temp strings. |
+| 02/03 | ME 6.0.21.1188 Ignition staging images ($FPT: FAD0, NFTP, FTPR, FAD1, IGRT; modules BUP / ROMP / IGRT_BUP) used during ME updates — NOT the factory ME region layout |
+| 04 | **ME 6.2.0.1022** full update (A05: 6.1.2.1052; A17: 6.2.61.3535, same module layout). Modules: UPDATE BUP VE_FW_NAND KERNEL POLICY VENOM HOSTCOMM RSA CLS TDT MPC **QST** SESSMGR NET_STACK CONF_STACK IPT **ICC** |
+| 05-07 | Intel VBIOS 8086:0046 ×3 with VBTs (carve with `tools/vbt.py`) |
+| 08 | NVIDIA VBIOS 10de:0a6c, GT218 "margaux7", 70.18.53.01.07 (NVS 3100M) |
+| 09 | Intel RAID OROM 9.5.6.1003 |
+| 10 | DeviceVM (Latitude ON) loader |
+| 11-13 | metadata (`SystemName=Latitude E6510;Version=A010;Model=040B`) |
+
+Key conclusions:
+
+1. **QST (Quiet System Technology) lives in ME 6.2.** me_cleaner (gen2)
+   keeps only ROMP+BUP → QST/thermal reporting gone. Strong candidate
+   explanation for the X201 fan failure. Unproven for Dell at handover
+   time. **Update 2026-12-28: proven for Dell and worse than loud** — the
+   EC reads CPU/PCH temps *only* via PCH SMLink1 thermal reporting
+   (ME-produced); on read failure it zero-fills → 0 °C → fan minimum, no
+   EC throttle/shutdown. Neutered ME is unsafe. See `EC-FINDINGS.md`
+   (e65-fbi) and `ME-PLAN.md`.
+2. **E6410 and E6510 share** identical ME, Ignition images, RAID,
+   DeviceVM; EC firmware differs in hash but same codebase/IDs. One port
+   tree (`ironlake_latitude` with variants) is the right structure
+   (ADR #3 in `../adr/INDEX.md`).
+3. VBIOS build notes: Margaux = E6510, Rothschild/Fonseca = E6410. Notes
+   say **"port A for eDP"** (CPU eDP, not LVDS) and there is a
+   **"SwGfx Margaux"** (switchable graphics) variant — contradicts
+   "non-switchable" marketing. Panel interface RESOLVED 2026-12-28
+   (e65-nqb): eDP, 2-lane — Dell VBIOS build strings ("port A for eDP" in
+   all entry-05 ROMs), full VBT sweep, and the LA-5573P/LA-5471P
+   schematics (retained in `archive/schematics/`) all agree; stock VBT
+   child type INT_LFP/dvo4 is non-discriminating on BDB152–163. Keep WIP
+   `PANEL_PORT_DP_A` + libgfxinit `eDP` pending `inteltool -g`
+   PP_CONTROL confirmation from the dump image (e65-4a3). See
+   `VBT-FINDINGS.md`. libgfxinit Ironlake eDP is less exercised than LVDS.
+4. NVIDIA VBIOS is obtainable from Dell's image → NVS boards can run it
+   as an option ROM (non-libre).
+5. Flash size / region layout still unknown — needs a real SPI dump.
