@@ -24,6 +24,7 @@ commit=$(printf '%s\n\n%s\n' \
     GIT_COMMITTER_NAME='Piotr Andruszkow' GIT_COMMITTER_EMAIL='github@andruszkow.com' \
     git commit-tree "$tree")
 
-git push origin "$commit:refs/heads/gh-pages"
+# gh-pages is a generated single-commit branch: force-push is intended.
+git push --force origin "$commit:refs/heads/gh-pages"
 echo "Published gh-pages @ $commit"
 echo 'Site (once Pages is enabled): https://pandruszkow-vibe.github.io/e6510/'

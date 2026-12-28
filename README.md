@@ -47,9 +47,12 @@ Done (dry, no hardware yet):
 - Panel = 2-lane eDP (VBT sweep + build strings + schematics) —
   `docs/VBT-FINDINGS.md`; BIOS PFS/ME/VBIOS inventory — `docs/BIOS-FINDINGS.md`.
 - Board port `dell/ironlake_latitude` (variants e6410/e6510) in
-  `coreboot-patches/` 0001–0003: both variants built (NO_GFX_INIT) on the
-  Dec-14 base; re-verification on current coreboot HEAD in progress
-  (patch 0004: EC-owned DRAM reset gate + mainboard smihandler).
+  `coreboot-patches/` 0001–0004: re-verified on coreboot HEAD 3c74bc4d
+  (2026-12-28) — E6510 NO_GFX_INIT, E6510 libgfxinit and E6410 libgfxinit
+  all build rc=0 (canonical crossgcc C+Ada). Patch 0004 = EC-owned DRAM
+  reset gate + mainboard smihandler (mec5035 ACPI enable).
+- Project dashboard: `make dashboard` (local) and GitHub Pages at
+  https://pandruszkow-vibe.github.io/e6510/ (`make pages` republishes).
 - Bootable test images (dump/thermal/tsr/flashtools) built and
   QEMU-validated — `testimg/README.md`.
 

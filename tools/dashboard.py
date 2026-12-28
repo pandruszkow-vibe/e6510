@@ -48,12 +48,12 @@ def archive_inventory():
 # Board/feature support matrix. Status: ok | pending | hardware | blocked | unsupported
 BOARD_MATRIX = [
     # (board, stock BIOS, coreboot build, libgfxinit, TSR/testimg, flash-unlock, notes)
-    ("Latitude E6510 (Arrandale, UMA)", "ok", "ok", "pending", "hardware", "pending",
-     "Patches 0001–0004 build on current HEAD (2026-12-28); panel eDP confirmed; testimg QEMU-only so far."),
+    ("Latitude E6510 (Arrandale, UMA)", "ok", "ok", "ok", "hardware", "pending",
+     "Patches 0001–0004 build on current HEAD (2026-12-28), NO_GFX_INIT + libgfxinit both rc=0; panel eDP confirmed; testimg QEMU-only so far."),
     ("Latitude E6510 (Clarksfield, NVS discrete)", "ok", "unsupported", "unsupported", "blocked", "pending",
      "No coreboot CPU support for Clarksfield (0x106Ex) — out of scope."),
-    ("Latitude E6410 (Arrandale, UMA)", "ok", "ok", "pending", "hardware", "ok",
-     "dell-flash-unlock confirmed upstream on E6410; our variants build."),
+    ("Latitude E6410 (Arrandale, UMA)", "ok", "ok", "ok", "hardware", "ok",
+     "dell-flash-unlock confirmed upstream on E6410; libgfxinit build rc=0 on current HEAD (2026-12-28)."),
     ("Latitude E6410 (discrete)", "ok", "pending", "pending", "hardware", "pending",
      "LA-5472P schematic retained; NVS VBIOS available as option ROM."),
     ("Latitude E4310", "ok", "blocked", "blocked", "blocked", "pending",
@@ -167,7 +167,7 @@ th {{ background: #171e26; }} .note {{ color: #9fb0c0; font-size: .85rem; }}
 code {{ color: #7dd3fc; }} .sub {{ color: #9fb0c0; }}
 </style></head><body>
 <h1>Dell Latitude E6510 → coreboot <span class="sub">— project dashboard (generated)</span></h1>
-<p class="sub">Repo: github.com/pandruszkow-vibe/e6510 · Regenerate: <code>make dashboard</code> · Todos: <code>make todos</code> · Build: <code>make bios</code></p>
+<p class="sub">Repo: github.com/pandruszkow-vibe/e6510 · Pages: pandruszkow-vibe.github.io/e6510 · Regenerate: <code>make dashboard</code> · Todos: <code>make todos</code> · Build: <code>make bios</code></p>
 <div class="cards">{cards}</div>
 <h2>Board support matrix</h2>
 <table><tr><th>Board</th><th>Stock Dell BIOS</th><th>coreboot build (our patches)</th><th>libgfxinit</th><th>testimg / TSR</th><th>dell-flash-unlock</th><th>Notes</th></tr>
