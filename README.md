@@ -93,6 +93,12 @@ Blocked on hardware (beads e65-*):
 - `adr/INDEX.md` — decision records (what was decided and why).
 - `log/NOTES.md` — session log. `testimg/README.md` — test image usage/safety.
 
+## License
+
+GPL-2.0-or-later (see `LICENSE`), except where individual files state otherwise
+(coreboot-derived patches follow their upstream headers; Dell binaries and
+schematics are not in this repo — they live in the local/S3 gold archive).
+
 ## Provenance
 
 Originated as a claude.ai handoff (Opus 5.5, 2026-12-14), digested into this
