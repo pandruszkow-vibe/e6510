@@ -35,12 +35,33 @@ register state) — schematic *function* labels don't prove Dell BIOS used
 the native function (unused pins are often left in GPIO mode). Treat the
 above as questions for the dump comparison (e65-91h), not automatic fixes.
 
+## Round 2 (2026-12-29): cleanup + LA‑5471P compare
+
+Tool v2 takes nearest *net-like* token per side (uppercase `_`/`#` names;
+balls/comrefs/values filtered). Raw: `derived/bios-extract/
+schematic-gpio-la5571p-r2.txt` + `schematic-gpio-la5471p.txt` (local-only,
+72 pins each). Label-level diff over PCH pages: only 7 of 72 differ, and
+5 are cosmetic (`PCH_GPIOx` net naming on E6410; GPIO49 TEMP_ALERT# in
+the E6510 pin label only — net is `TEMP_ALERT#` on both).
+
+Real divergences:
+
+| GPIO | E6510 (LA‑5571P) | E6410 (LA‑5471P) | WIP gpio.c (shared) | Action |
+|---|---|---|---|---|
+| 35 | plain `GPIO35`, no right-side net (unrouted?) | `SATACLKREQ# / GPIO35` | GPIO input | **Per-variant candidate:** E6410 pin may need native; arbitrate vs dump (but note WIP came from E6410 autoport = Dell BIOS left it GPIO-in — maybe Dell doesn't use CLKREQ either) |
+| 28 | `ROUSH_PAID_TS_DET#` | `TOUCH_SCREEN_DET#` | GPIO input ✓ | None — same function (touchscreen detect), different net name |
+| 24 | right net `RCIN#`/`SIO_RCIN#` | right net not captured (`GPIO`) | GPIO input | Candidate only; verify on schematic image/dump |
+
+Everything else in the 24 net-only diffs is adjacent-column bleed
+(USB D+/D− pairs, SATA lanes, display column near GPIO61/62, clock
+column near GPIO42/43 whose OC3#/OC4# labels are identical). GPIO61
+(SUS_STAT#) and GPIO62 (SUSCLK) labels identical both boards, WIP
+native ✓.
+
 ## Remaining for bl6
 
-- Full 72-pin table cleanup (row-mate association is noisy: adjacent-pin
-  nets bleed into rows; nearest-neighbour filtering needed).
-- Same extraction for LA‑5471P (E6410) to check board-specific pin use
-  (gpio.c is shared byte-identical between variants — divergences, if
-  any, should become per-variant gpio.c).
-- Cross-check candidates against dump `inteltool -g` GPIO_USE_SEL/DIR/
-  LEVEL when e65-4a3 runs.
+- Cross-check all candidates (round-1 table + GPIO35/24) against dump
+  `inteltool -g` GPIO_USE_SEL/DIR/LEVEL when e65-4a3 runs; then split
+  per-variant gpio.c if divergences confirm.
+- Visual spot-check GPIO24's net on the schematic page image (row
+  association says `PCIE_MCARD1_DET#` left on both — possible bleed).
