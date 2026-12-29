@@ -26,8 +26,10 @@ SCI-enable EC05 — **all match exactly**. Differences:
   while EC06 is compared against 230/65 like a scaled temperature. Hardware EC
   RAM dump (in/out AC+battery) will settle it definitively.
 - Dell has a second bay battery BAT1 (UID2); coreboot defines only BAT0.
-- `_BIF`[11]/[12] (type/OEM from EC29/EC28) and granularity never filled by
-  coreboot (fields exist, unused) — cosmetic.
+- `_BIF`[11]/[12] (type/OEM from EC29/EC28) and granularity: patch 0008 fills
+  granularity [5..8] exactly per Dell ECG9 (BADC/10, /0x21, /100, /100) and
+  [11]/[12] with BATP/BAOE decimal strings — speculative: Dell fetches real
+  strings via SMI tables BS03/BS02, ours expose the enums.
 - Dell has no SystemIO mailbox region (SMI fallback pre-_REG); coreboot's
   0x910/0x911 mailbox matches the EC firmware itself (EC-FINDINGS e65-0mx) ✓.
 
@@ -41,8 +43,10 @@ Do **not** invent a `_TZ_` to "fix" this. The thermal risk is EC/ME-side
 
 ## Buttons — mismatches remain (post-0006)
 
-- Lid: coreboot `LID PNP0C0D` `_LID`=LIDS matches Dell's read path, but no
-  `_PRW/_PSW` (wake-on-lid-open not advertised; Dell has PPRW via SMI GPE fetch).
+- Lid: coreboot `LID PNP0C0D` `_LID`=LIDS matches Dell's read path. Patch 0008
+  adds `_PRW {MEC5035_EC_GPE=16, 3}` (system76/lenovo pattern; Dell PPRW is
+  {SMI-fetched GPE, 3}) — wake-on-lid-open now advertised, S3 hardware verify
+  pending. `_PSW` skipped: Dell's is SMI `EEAC(0x02,Arg0)`, EC mapping unknown.
 - Power button: Dell has `PBTN PNP0C0C` with _PRW/_PSW; coreboot routes EC power
   button to host as PCH fixed event (workable on Linux, different model, no
   S4-via-EC wake advertising).
@@ -72,15 +76,23 @@ PEG 01.0 per-variant for NVS SKUs; hardware verify via dump.
 - `_PTS/_WAK`: fixed by 0006 (board platform.asl). Note Dell _PTS writes S-state
   to EC02; upstream EPTS sends mailbox cmd 0x64 — verify against EC firmware
   which mechanism E6510 expects (mailbox table in EC-FINDINGS may not list 0x64).
-- OS-type to EC: Dell writes ACOS (Linux bit 0x40) to EC01 in _REG/ECIN;
-  coreboot common platform GOS covers Windows only, nothing writes EC01.
+- OS-type to EC: Dell writes ACOS (Linux bit 0x40) to EC01 in _REG/ECIN.
+  Patch 0008 replicates in mec5035 `_REG` (OSTY field @EC01; LINX=0x40,
+  WIN7=0x80, WLG=0x20→Windows 2006, WXP=0x10→Windows 2001, default 0x01),
+  gated by board macro `MEC5035_WRITE_OSTYPE` (only ironlake_latitude
+  defines it). Whether E6510 EC firmware acts on EC01: unverified, dump.
 - Wake: EHCI/HDA _PRW ✓ matches Dell; PCIe PME _PRW on root ports missing
-  (Dell GPRW(0x09,4) per RP) — WLAN/LAN wake via RP not advertised.
+  (Dell GPRW(0x09,4) per RP; also 0x0B/0x0D on P0P1/HDEF/GLAN) — WLAN/LAN
+  wake via RP not advertised. Deferred: GPE9 is not even in our devicetree
+  `gpe0_en=0x81010042`; needs PME handler/GPE-enable audit first.
 - PS/2 keyboard/mouse: present via superio/ps2_controller ✓.
 
 ## Status
 
 - Patch 0006 (EC inclusion + platform): **done, built rc=0 ×2 variants**.
 - Patch 0007 (DnnIR programming per Dell PR00): **done** (see _PRT section).
+- Patch 0008 (e65-0q9, speculative): BBIF fields, lid _PRW, OS-type EC01 —
+  **done, built rc=0 ×2, verified in dsdt.dsl** (LID _PRW {0x10,3}, OSTY in
+  _REG). Hardware verify in e65-4a3.
 - Remaining: EC06-vs-EC00 hardware verify (EC RAM dump in e65-4a3), BAT1,
-  BBIF fields, lid _PRW, RP _PRW, OS-type EC01, PEG per-variant.
+  RP _PRW (PME/GPE audit), lid _PSW, PEG per-variant.

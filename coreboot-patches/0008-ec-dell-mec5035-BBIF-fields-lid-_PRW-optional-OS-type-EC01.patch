@@ -1,0 +1,102 @@
+From a637a1de65c00a0e2c322b5b4a84927ce40127fb Mon Sep 17 00:00:00 2001
+From: Piotr Andruszkow <github@andruszkow.com>
+Date: Tue, 29 Dec 2026 11:21:09 +0000
+Subject: [PATCH] ec/dell/mec5035: BBIF fields, lid _PRW, optional OS-type EC01
+ (E6510/E6410)
+
+Speculative DSDT minors from Dell DSDT compare (e65-0q9): BBIF granularity [5..8] per Dell ECG9 (BADC/10, /0x21, /100, /100) and type/OEM enums BATP/BAOE as decimal strings (Dell uses SMI tables; ours approximate); lid _PRW {MEC5035_EC_GPE,3} (Dell PPRW={GPE,3}); OS-type byte EC01 written in _REG per Dell ECS2(ACOS) (LINX 0x40 etc), gated by MEC5035_WRITE_OSTYPE defined only by ironlake_latitude so gm45/haswell_mxm are unaffected. Verified: libgfxinit builds rc=0 both variants, iasl 0 errors. Hardware verify in dump run e65-4a3.
+---
+ src/ec/dell/mec5035/acpi/battery.asl            | 10 ++++++++++
+ src/ec/dell/mec5035/acpi/ec.asl                 | 17 +++++++++++++++++
+ src/ec/dell/mec5035/acpi/lid.asl                |  3 +++
+ .../dell/ironlake_latitude/acpi/ec.asl          |  4 ++++
+ 4 files changed, 34 insertions(+)
+
+diff --git a/src/ec/dell/mec5035/acpi/battery.asl b/src/ec/dell/mec5035/acpi/battery.asl
+index fb4cc338..85a23feb 100644
+--- a/src/ec/dell/mec5035/acpi/battery.asl
++++ b/src/ec/dell/mec5035/acpi/battery.asl
+@@ -113,8 +113,18 @@ Method(BBIF, 1, NotSerialized)
+ 	Local0[1] = BADC
+ 	Local0[2] = BAFC
+ 	Local0[4] = BADV
++	/* Granularity per Dell ECG9: designCap/10, /0x21, /100, /100 */
++	Local0[5] = BADC / 10
++	Local0[6] = BADC / 0x21
++	Local0[7] = BADC / 100
++	Local0[8] = BADC / 100
+ 	Local0[9] = RSTR(1)
+ 	ToDecimalString(BASN, Local0[10])
++	/* Dell fills [11]/[12] from EC29/EC28 via SMI string tables
++	 * (BS03/BS02); we have no table, expose the enums as decimal
++	 * strings (speculative, e65-0q9). */
++	ToDecimalString(BATP, Local0[11])
++	ToDecimalString(BAOE, Local0[12])
+ 
+ 	Release (ECLK)
+ 	Return (Local0)
+diff --git a/src/ec/dell/mec5035/acpi/ec.asl b/src/ec/dell/mec5035/acpi/ec.asl
+index ee30060c..6d76c804 100644
+--- a/src/ec/dell/mec5035/acpi/ec.asl
++++ b/src/ec/dell/mec5035/acpi/ec.asl
+@@ -21,6 +21,19 @@ Device (EC)
+ 		If (Arg0 == 3) {
+ 			SCIE = Arg1
+ 		}
++#ifdef MEC5035_WRITE_OSTYPE
++		/* Dell ECIN: EC01 = ACOS (LINX=0x40, WIN7=0x80, WLG=0x20, WXP=0x10) */
++		OSTY = 0x01
++		If (CondRefOf(\_OSI)) {
++			If (_OSI("Linux")) {
++				OSTY = 0x40
++			} ElseIf (_OSI("Windows 2006")) {
++				OSTY = 0x80
++			} ElseIf (_OSI("Windows 2001")) {
++				OSTY = 0x10
++			}
++		}
++#endif
+ 		PWSL = PWST
+ 	}
+ 
+@@ -42,6 +55,10 @@ Device (EC)
+ 				BPRT, 1, /* Battery Present */
+ 				    , 2,
+ 				LIDS, 1, /* Lid State */
++#ifdef MEC5035_WRITE_OSTYPE
++		Offset (0x01),
++				OSTY, 8, /* OS Type (Dell ACOS) */
++#endif
+ 		Offset (0x05),
+ 				SCIE, 1, /* SCI Enable */
+ 		Offset (0x06),
+diff --git a/src/ec/dell/mec5035/acpi/lid.asl b/src/ec/dell/mec5035/acpi/lid.asl
+index 2cdb742b..fee43cae 100644
+--- a/src/ec/dell/mec5035/acpi/lid.asl
++++ b/src/ec/dell/mec5035/acpi/lid.asl
+@@ -4,6 +4,9 @@ Device(LID)
+ {
+ 	Name(_HID, "PNP0C0D")
+ 
++	/* EC SCI (GPIO0) is the lid wake source; Dell PPRW returns {GPE,3} */
++	Name(_PRW, Package() { MEC5035_EC_GPE, 3 })
++
+ 	Method(_LID, 0, NotSerialized)
+ 	{
+ 		Return (LIDS)
+diff --git a/src/mainboard/dell/ironlake_latitude/acpi/ec.asl b/src/mainboard/dell/ironlake_latitude/acpi/ec.asl
+index b86e9b5e..0eab6d48 100644
+--- a/src/mainboard/dell/ironlake_latitude/acpi/ec.asl
++++ b/src/mainboard/dell/ironlake_latitude/acpi/ec.asl
+@@ -3,4 +3,8 @@
+ /* GPIO 0 is used for the EC SCI */
+ #define MEC5035_EC_GPE 16
+ 
++/* Dell writes the OS-type byte (ACOS) to EC RAM 0x01 from _REG (Dell
++ * DSDT ECIN/ECS2); enable that write in the generic mec5035 EC driver. */
++#define MEC5035_WRITE_OSTYPE 1
++
+ #include <ec/dell/mec5035/acpi/ec.asl>
+-- 
+2.51.0
+
