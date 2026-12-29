@@ -28,7 +28,7 @@ schematic text search, VBT block-41/42 pointer decode, BIOS-region strings.
 
 | Bead | Dry part | Hard core |
 |---|---|---|
-| e65-cu8 raminit dry run | Algorithm-level diff: Dell's MRC binary inside the BIOS region vs coreboot's RE'd `raminit.c` (timing discovery, `die()` paths, strap handling). | Comparing *decisions on a real SPD/DIMM* against Dell MCHBAR values needs the dump. |
+| e65-cu8 raminit dry run | Algorithm-level diff: Dell's MRC binary inside the BIOS region vs coreboot's RE'd `raminit.c` (timing discovery, `die()` paths, strap handling). GUID hunt done 2026-12-29: PEI FV @0x380000 in A17 BIOS region enumerated (`tools/pei_fv_list.py`, 42 FFS files); MRC candidate = largest PEIM `28ab62ab-871c-4bd1-8b74-989e9bcbb6f6` (107,904 B @FV+0x29cd0, MCHBAR `0xFED10000` immediate present, heaviest PCI-config constant density; `#10 79aa6086…` 16K also references MCHBAR — policy/thermal?). Module #14 `92685943…` identified as PEI Core by strings. All PEIMs stripped (no UI/memory strings), candidate is size+MMIO evidence, not proof. | Comparing *decisions on a real SPD/DIMM* against Dell MCHBAR values needs the dump. |
 | e65-4a3 thermal | EC curves (A) = expected RPM/threshold behaviour. | Actual temperatures, fan acoustics, stress behaviour. |
 | e65-4a3 TSR | Static review of ramstage device/GPIO init vs schematics; QEMU q35 loop already validated the mechanism. | Ironlake ramstage actually running on stock-BIOS RAM init. |
 
