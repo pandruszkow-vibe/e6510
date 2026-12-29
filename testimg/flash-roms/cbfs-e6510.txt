@@ -3,17 +3,17 @@ Name                           Offset     Type           Size   Comp
 cbfs_master_header             0x0        cbfs header        32 none
 cpu_microcode_blob.bin         0x80       microcode       13312 none
 fallback/romstage              0x34c0     stage           80400 none
-fallback/ramstage              0x16f40    stage           89328 LZMA (181852 decompressed)
-config                         0x2ccc0    raw              2950 LZMA (9434 decompressed)
+fallback/ramstage              0x16f40    stage           89347 LZMA (181916 decompressed)
+config                         0x2ccc0    raw              2948 LZMA (9434 decompressed)
 revision                       0x2d880    raw               762 none
 build_info                     0x2dbc0    raw                97 none
-fallback/dsdt.aml              0x2dc80    raw             10303 none
-vbt.bin                        0x30500    raw              1351 LZMA (4060 decompressed)
-cmos_layout.bin                0x30a80    cmos_layout      1140 none
-pci8086,0046.rom               0x30f40    optionrom       65536 none
-fallback/postcar               0x40f80    stage           22992 none
-fallback/payload               0x469c0    simple elf      71812 none
-payload_config                 0x58280    raw              1639 none
-payload_revision               0x58940    raw               237 none
-(empty)                        0x58a80    null          2692388 none
+fallback/dsdt.aml              0x2dc80    raw             11605 none
+vbt.bin                        0x30a40    raw              1351 LZMA (4060 decompressed)
+cmos_layout.bin                0x30fc0    cmos_layout      1140 none
+pci8086,0046.rom               0x31480    optionrom       65536 none
+fallback/postcar               0x414c0    stage           22992 none
+fallback/payload               0x46f00    simple elf      71812 none
+payload_config                 0x587c0    raw              1639 none
+payload_revision               0x58e80    raw               237 none
+(empty)                        0x58fc0    null          2691044 none
 bootblock                      0x2e9fc0   bootblock       20480 none
